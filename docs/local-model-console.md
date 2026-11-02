@@ -8,7 +8,19 @@ Start Docker Desktop, then run from the repository root:
 .\scripts\start-local-model-console.ps1
 ```
 
-Open **http://localhost:5173**. The API is **http://localhost:8000** and local MongoDB defaults to **localhost:27018** (the startup script prints the configured binding). The script builds and starts the `mongodb`, `backend`, `web`, and internal `apk-builder` Compose services. Browser, API, and Mongo ports bind to loopback; the APK builder uses internal port 8020 and is not published. The local development admin defaults to `admin@gmail.com` / `admin123` only when no admin exists yet; startup does not reset an existing password.
+Open **http://localhost:5173**. The API is **http://localhost:8000** and local MongoDB defaults to **localhost:27018** (the startup script prints the configured binding). The script builds and starts the `mongodb`, `backend`, `web`, and internal `apk-builder` Compose services. Browser, API, and Mongo ports bind to loopback; the APK builder uses internal port 8020 and is not published. The local development seed account is created only when its configured email is absent; startup does not reset an existing password.
+
+### Sign-in and password recovery
+
+The web console uses the existing GEO Tree administrator login. Accounts are in the local backend authentication database `geo_tree`, collection `users`; console datasets and model metadata are in `geo_tree_model_console`, which does not have a separate account collection. Sign in with the email and password of an existing active Admin or Super Admin. The development seed account is created only when its configured email is absent; it never resets an existing account's password. In this checkout, `admin@gmail.com` exists as an active Admin, but its saved password hash does not match the configured seed password.
+
+If you do not know that account's current password, explicitly reset its password in the interactive terminal:
+
+```powershell
+docker compose exec backend python scripts/reset_local_admin_password.py --email admin@gmail.com
+```
+
+The command asks you to type the account email to confirm, then prompts twice for a new password without echoing it. Use at least 10 characters and no more than 72 UTF-8 bytes (bcrypt's input limit). It requires the local development Compose configuration, refuses Atlas or any non-local MongoDB URI, and targets only an existing active Admin or Super Admin account in `geo_tree.users`. It will not create an account, change a Field Tester, or touch the console metadata database. It changes the bcrypt hash and password-change timestamp only when you run it; it is never called during startup. Then sign in at **http://localhost:5173** with `admin@gmail.com` and the new password.
 
 Persistent Compose volumes:
 

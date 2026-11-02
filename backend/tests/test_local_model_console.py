@@ -23,9 +23,9 @@ from tests.conftest import CLASS_COLORS, FakeExtractor, leaf_image
 
 
 @contextmanager
-def _console_client(tmp_path, db, fake_extractor: FakeExtractor):
+def _console_client(tmp_path, db, fake_extractor: FakeExtractor, login_password: str = "admin123"):
     model_dir = tmp_path / "bundled"
-    model_dir.mkdir()
+    model_dir.mkdir(exist_ok=True)
     settings = AiSettings(enabled=True, data_dir=tmp_path / "ai", min_images_per_class=3,
                           worker_enabled=False, preload_backbone=False)
     app_settings = replace(
@@ -39,7 +39,7 @@ def _console_client(tmp_path, db, fake_extractor: FakeExtractor):
         code_revision="test-revision",
     )
     with TestClient(create_app(settings=app_settings, database=db, feature_extractor=fake_extractor)) as client:
-        login = client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": "admin123"})
+        login = client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": login_password})
         assert login.status_code == 200
         headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
         class_list = client.get("/api/v1/admin/classifiers", headers=headers).json()["items"]
@@ -108,6 +108,47 @@ def test_console_router_is_not_mounted_for_production_atlas_configuration(tmp_pa
     with TestClient(create_app(settings=settings, database=db, feature_extractor=fake_extractor)) as client:
         assert client.app.state.local_model_console is None
         assert client.get("/api/v1/local-model-console/status").status_code == 404
+
+
+def test_local_admin_password_recovery_authenticates_and_survives_app_restart(tmp_path, fake_extractor):
+    import mongomock
+
+    from app.auth.security import hash_password, verify_password
+    from scripts.reset_local_admin_password import reset_existing_local_admin_password
+
+    db = mongomock.MongoClient(tz_aware=True)["geo_tree"]
+    new_password = "local-recovery-pass-2026"
+    with _console_client(tmp_path, db, fake_extractor) as (client, _headers):
+        account_before = db.users.find_one({"email": "admin@gmail.com"})
+        unrelated = {"email": "keep@example.test", "password_hash": hash_password("unrelated-secret"),
+                     "display_name": "Keep", "role": "FIELD_TESTER"}
+        db.users.insert_one(unrelated)
+        unrelated_before = db.users.find_one({"email": unrelated["email"]})
+
+        assert client.get("/api/v1/local-model-console/status").status_code == 401
+        assert client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": "wrong-password"}).status_code == 401
+        assert reset_existing_local_admin_password(db, "ADMIN@GMAIL.COM", new_password) == "admin@gmail.com"
+
+        account_after = db.users.find_one({"email": "admin@gmail.com"})
+        assert account_after["role"] == account_before["role"] == "ADMIN"
+        assert account_after["display_name"] == account_before["display_name"]
+        assert account_after["password_hash"] != account_before["password_hash"]
+        assert account_after["password_hash"].startswith("$2")
+        assert verify_password(new_password, account_after["password_hash"])
+        assert db.users.find_one({"email": unrelated["email"]}) == unrelated_before
+        assert db.users.count_documents({"email": "admin@gmail.com"}) == 1
+
+        assert client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": "admin123"}).status_code == 401
+        login = client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": new_password})
+        assert login.status_code == 200
+        headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+        assert client.get("/api/v1/local-model-console/status", headers=headers).status_code == 200
+
+    # A fresh app lifespan over the same persistent database models a backend/Docker restart.
+    with _console_client(tmp_path, db, fake_extractor, login_password=new_password) as (client, headers):
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+        assert client.get("/api/v1/local-model-console/status", headers=headers).status_code == 200
 
 
 def test_stratified_split_keeps_capture_groups_together_and_is_deterministic():
