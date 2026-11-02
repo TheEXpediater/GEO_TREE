@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
     ports:
       # Spec default is 27018. Override in a local .env (see .env.example) if that port is taken.
-      - "${GEO_TREE_MONGO_HOST_PORT:-27018}:27017"
+      - "127.0.0.1:${GEO_TREE_MONGO_HOST_PORT:-27018}:27017"
     volumes:
       - geo_tree_mongodb_data:/data/db
     healthcheck:
@@ -50,14 +50,78 @@ services:
       # APK) and private storage for uploaded dataset archives (validated and staged only).
       RELEASE_SIGNER_SHA256: "071b9904d58bd907b6bfb5520555d55f31f29b2b7436b3218067d827efe43321"
       DATASET_ARCHIVE_DIR: /app/datasets/archives
+      LOCAL_MODEL_CONSOLE_ENABLED: "true"
+      LOCAL_MODEL_CONSOLE_DATABASE: geo_tree_model_console
+      LOCAL_MODEL_CONSOLE_DATA_DIR: /app/local_console_data
+      BUNDLED_MODEL_DIR: /app/bundled_model
+      GEO_TREE_CODE_REVISION: ${GEO_TREE_CODE_REVISION:-unknown}
+      APK_BUILDER_URL: http://apk-builder:8020
     ports:
-      - "${GEO_TREE_API_HOST_PORT:-8000}:8000"
+      - "127.0.0.1:${GEO_TREE_API_HOST_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
     volumes:
+      # Read-only reference for the Android model currently checked into the Gradle asset tree.
+      - ./android/app/src/main/assets/leaf_model:/app/bundled_model:ro
       - geo_tree_uploads:/app/uploads
       # Dataset images, cached DINOv2 features, model versions and the DINOv2 weight cache.
       - geo_tree_ai_data:/app/ai_data
       # Uploaded classifier dataset archives under review (Mobile Settings > Dataset).
       - geo_tree_dataset_archives:/app/datasets
+      - geo_tree_model_console_data:/app/local_console_data
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile.local
+    container_name: geo-tree-web
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      GEOTREE_API: http://backend:8000
+    ports:
+      - "127.0.0.1:${GEO_TREE_WEB_HOST_PORT:-5173}:5173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  apk-builder:
+    build:
+      context: .
+      dockerfile: tools/local_model_console/Dockerfile
+    container_name: geo-tree-apk-builder
+    restart: unless-stopped
+    environment:
+      MODEL_DATA_DIR: /model_data
+      SOURCE_DIR: /source
+      EXPECTED_RELEASE_SIGNER_SHA256: "071b9904d58bd907b6bfb5520555d55f31f29b2b7436b3218067d827efe43321"
+    volumes:
+      # Only the Android project and Gradle inputs are visible; .env, datasets and Git metadata are not.
+      - ./android:/source/android:ro
+      - ./gradle:/source/gradle:ro
+      - ./gradlew:/source/gradlew:ro
+      - ./gradle.properties:/source/gradle.properties:ro
+      - ./settings.gradle.kts:/source/settings.gradle.kts:ro
+      - ./build.gradle.kts:/source/build.gradle.kts:ro
+      - geo_tree_model_console_data:/model_data
+      - geo_tree_gradle_cache:/root/.gradle
+      - geo_tree_android_sdk:/opt/android-sdk
+      - ${GEO_TREE_SIGNING_DIR:-./.local-signing-empty}:/signing:ro
+    expose:
+      - "8020"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8020/health', timeout=2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   geo_tree_mongodb_data:
@@ -68,3 +132,9 @@ volumes:
     name: geo_tree_ai_data
   geo_tree_dataset_archives:
     name: geo_tree_dataset_archives
+  geo_tree_model_console_data:
+    name: geo_tree_model_console_data
+  geo_tree_gradle_cache:
+    name: geo_tree_gradle_cache
+  geo_tree_android_sdk:
+    name: geo_tree_android_sdk

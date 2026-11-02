@@ -7,6 +7,7 @@ import { ActivityPage } from "./features/activity/ActivityPage";
 import { ModelsPage } from "./features/ai-models/ModelsPage";
 import { AssessmentsPage } from "./features/assessments/AssessmentsPage";
 import { LoginPage } from "./features/auth/LoginPage";
+import { LocalModelConsolePage } from "./features/local-model-console/LocalModelConsolePage";
 import { ClassImagesPage } from "./features/classifiers/ClassImagesPage";
 import { ClassifiersPage } from "./features/classifiers/ClassifiersPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
@@ -57,6 +58,7 @@ export function App() {
         <Route path="classifiers" element={<ClassifiersPage />} />
         <Route path="classifiers/:classId" element={<ClassImagesPage />} />
         <Route path="models" element={<ModelsPage />} />
+        <Route path="local-model-console" element={<LocalModelConsolePage />} />
         <Route path="mobile" element={<MobileSettingsPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="activity" element={<ActivityPage />} />

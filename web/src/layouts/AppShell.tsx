@@ -5,6 +5,7 @@ import {
   Images,
   Layers,
   LayoutDashboard,
+  FlaskConical,
   LogOut,
   Map as MapIcon,
   Menu,
@@ -23,6 +24,8 @@ import { useAuth } from "@/auth/AuthContext";
 import { Wordmark } from "@/components/Logo";
 import { cn } from "@/lib/cn";
 import { humanize } from "@/lib/format";
+import { useQuery } from "@tanstack/react-query";
+import { request } from "@/api/client";
 
 interface NavItem {
   to: string;
@@ -73,6 +76,7 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/classifiers\/[^/]+/, "Training Images", "/classifiers"],
   [/^\/classifiers/, "Classifiers"],
   [/^\/models/, "Models & Training"],
+  [/^\/local-model-console/, "Local Model Console"],
   [/^\/mobile/, "Mobile Settings"],
   [/^\/users/, "Users"],
   [/^\/activity/, "Activity Log"],
@@ -89,9 +93,18 @@ function useCrumbs(pathname: string): Array<{ label: string; to?: string }> {
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname } = useLocation();
+  const localConsole = useQuery({
+    queryKey: ["local-model-console-capabilities"],
+    queryFn: () => request<{ enabled: boolean }>("/api/v1/local-model-console/capabilities"),
+    retry: false,
+    staleTime: Infinity,
+  });
+  const groups = localConsole.data?.enabled
+    ? [...NAV_GROUPS, { label: "Model development", items: [{ to: "/local-model-console", label: "Local Model Console", icon: FlaskConical }] }]
+    : NAV_GROUPS;
   return (
     <nav aria-label="Main" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-      {NAV_GROUPS.map((group) => (
+      {groups.map((group) => (
         <div key={group.label}>
           <p className="px-3 text-2xs font-semibold uppercase tracking-[0.14em] text-cream/45">{group.label}</p>
           <ul className="mt-2 space-y-0.5">

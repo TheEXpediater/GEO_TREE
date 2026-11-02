@@ -9,6 +9,7 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 
@@ -20,6 +21,15 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
 # Used only when ENVIRONMENT=development and JWT_SECRET is unset.
 _DEV_JWT_SECRET = "geo-tree-development-only-secret-do-not-use-in-production"
+
+
+def local_mongo_uri(uri: str) -> bool:
+    """Allow only loopback or the Compose-local Mongo service; reject Atlas and other hosts."""
+    parsed = urlparse(uri)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme in {"mongodb", "mongodb+srv"} and host in {
+        "localhost", "127.0.0.1", "::1", "mongodb", "geo-tree-mongodb",
+    }
 
 
 @dataclass(frozen=True)
@@ -46,6 +56,14 @@ class Settings:
     # validation/staging; None disables archive uploads on this server.
     dataset_archive_dir: Path | None = None
     dataset_archive_max_bytes: int = 600 * 1024 * 1024
+    # The model-development console is mounted only when both this flag and a loopback/Compose
+    # Mongo URI are present. Its records use a separate local database.
+    local_model_console_enabled: bool = False
+    local_model_console_database: str = "geo_tree_model_console"
+    local_model_console_data_dir: Path | None = None
+    bundled_model_dir: Path | None = None
+    apk_builder_url: str | None = None
+    code_revision: str = "unknown"
     # Built web administration (npm run build in web/); a missing index.html means API only.
     web_dist_dir: Path | None = None
     # Failed sign-ins per email before a temporary lockout (0 disables), and the window.
@@ -140,6 +158,12 @@ def load_settings() -> Settings:
         release_signer_sha256=os.environ.get("RELEASE_SIGNER_SHA256", "").strip().lower().replace(":", "") or None,
         dataset_archive_dir=_dataset_archive_dir(),
         dataset_archive_max_bytes=int(os.environ.get("DATASET_ARCHIVE_MAX_BYTES", str(600 * 1024 * 1024))),
+        local_model_console_enabled=_env_bool("LOCAL_MODEL_CONSOLE_ENABLED", False),
+        local_model_console_database=os.environ.get("LOCAL_MODEL_CONSOLE_DATABASE", "geo_tree_model_console"),
+        local_model_console_data_dir=Path(os.environ["LOCAL_MODEL_CONSOLE_DATA_DIR"]) if os.environ.get("LOCAL_MODEL_CONSOLE_DATA_DIR", "").strip() else None,
+        bundled_model_dir=Path(os.environ["BUNDLED_MODEL_DIR"]) if os.environ.get("BUNDLED_MODEL_DIR", "").strip() else None,
+        apk_builder_url=os.environ.get("APK_BUILDER_URL", "").strip().rstrip("/") or None,
+        code_revision=os.environ.get("GEO_TREE_CODE_REVISION", "unknown").strip() or "unknown",
         web_dist_dir=Path(os.environ.get("WEB_DIST_DIR", "").strip() or str(BACKEND_ROOT / "web_dist")),
         login_max_failures=int(os.environ.get("LOGIN_MAX_FAILURES", "10")),
         login_window_seconds=int(os.environ.get("LOGIN_WINDOW_SECONDS", str(15 * 60))),

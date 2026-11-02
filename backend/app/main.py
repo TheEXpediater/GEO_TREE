@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import FastAPI
 from pymongo.database import Database
 
-from app.config import Settings, load_settings
+from app.config import Settings, load_settings, local_mongo_uri
 from app.database.mongo import create_client, ensure_indexes
 from app.errors import install_error_handlers
 from app.auth.rate_limit import LoginRateLimiter
@@ -27,6 +27,7 @@ from app.routes import (
     trees,
     uploads,
 )
+from app.routes import local_model_console
 from app.services import dataset_archive
 from app.services.seed import seed_dev_admin
 from app.web import install_web
@@ -68,8 +69,31 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         app.state.db = db
         app.state.settings = settings
         app.state.ai = _create_ai_service(db, settings, feature_extractor) if settings.ai.enabled else None
+        app.state.local_model_console = None
+        if settings.local_model_console_enabled and settings.ai.enabled:
+            # Import the optional AI stack only on explicitly enabled local services. Render's
+            # production API has no NumPy/Pillow/PyTorch dependency and never mounts this router.
+            from app.local_model_console import LocalModelConsole
+            if local_mongo_uri(settings.mongo_uri):
+                console_db = db.client[settings.local_model_console_database]
+                data_dir = settings.local_model_console_data_dir or (settings.ai.data_dir / "local_console")
+                console = LocalModelConsole(db=console_db, source_db=db, settings=settings.ai,
+                                            extractor=app.state.ai.extractor, data_dir=data_dir,
+                                            bundled_model_dir=settings.bundled_model_dir,
+                                            max_image_bytes=settings.max_image_bytes,
+                                            code_revision=settings.code_revision,
+                                            apk_builder_url=settings.apk_builder_url)
+                console.start()
+                app.state.local_model_console = console
+                logger.info("Local model console enabled in Mongo database %s", settings.local_model_console_database)
+            else:
+                logger.warning("Local model console disabled: MONGO_URI is not a loopback/Compose-local Mongo URI.")
+        elif settings.local_model_console_enabled:
+            logger.warning("Local model console disabled: it requires AI_ENABLED=true and a loopback/Compose-local MONGO_URI.")
         logger.info("GEO Tree API ready (environment=%s, database=%s)", settings.environment, db.name)
         yield
+        if app.state.local_model_console is not None:
+            app.state.local_model_console.stop()
         if app.state.ai is not None:
             app.state.ai.stop()
         if client is not None:
@@ -92,6 +116,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(admin_assessments.router)
     app.include_router(admin_map.router)
     app.include_router(admin_mobile.router)
+    if settings.local_model_console_enabled and settings.ai.enabled and local_mongo_uri(settings.mongo_uri):
+        # Register before the web fallback, which otherwise captures this route as an unknown API.
+        app.include_router(local_model_console.router)
     # Last: the web administration's catch-all never shadows an API route.
     install_web(app, settings.web_dist_dir)
     return app

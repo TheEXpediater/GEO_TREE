@@ -55,6 +55,9 @@ backend/atlas-credentials
 backend/atlas-credentials.*
 .env
 *.env.local
+*.env.*
+!.env.example
+!backend/.env.example
 GEO_Tree_Test.zip
 
 # AI runtime data: dataset images, cached DINOv2 features, model artifacts, weight caches,
@@ -68,6 +71,18 @@ ai_test_results/
 *.onnx
 *.npy
 *.npz
+*.ckpt
+*.safetensors
+*.log
+*.db
+*.sqlite
+*.sqlite3
+/datasets/
+/training-data/
+/model-artifacts/
+/checkpoints/
+/logs/
+/.local-signing-empty/
 # On-device leaf model bundled into the APK IS committed (the ONNX backbone via Git LFS, see
 # .gitattributes): android/app/src/main/assets/leaf_model/. Regenerate it with
 # backend/scripts/export_mobile_model.py; the build verifies it against manifest.json.
