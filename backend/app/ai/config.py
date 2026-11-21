@@ -10,12 +10,9 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent.parent
 
 PATCH_SIZE = 14
 
-# Supported frozen backbones: torch.hub name -> (display name, embedding dimension).
-# ViT-S/14 is the default for the development PC; ViT-B/14 is allowed only as an explicit
-# experiment. ViT-L/ViT-g are deliberately not supported on this hardware.
+# The active training pipeline is pinned to the production DINOv2 ViT-S/14 backbone.
 BACKBONES: dict[str, tuple[str, int]] = {
     "dinov2_vits14": ("DINOv2 ViT-S/14", 384),
-    "dinov2_vitb14": ("DINOv2 ViT-B/14", 768),
 }
 
 

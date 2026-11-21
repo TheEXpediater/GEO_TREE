@@ -34,10 +34,12 @@ class BundledLeafModelTest {
 
         val model = store.prepare() // copies the ~87 MB backbone and verifies its SHA-256
         assertEquals(HeadSource.BUNDLED, model.headSource)
+        assertEquals(15, model.head.modelVersion)
         assertEquals(manifest.backbone.bytes, model.backboneFile.length())
         assertNull(model.head.problemWith(manifest))
         assertEquals(listOf("Healthy", "Spotting", "Powdery Mildew"), model.head.classes.map { it.name })
-        // The export verified ONNX Runtime against the server's PyTorch features on every dataset image.
+        assertEquals(listOf("Healthy", "Spotting", "Powdery Mildew"), model.head.classes.map { it.name })
+        // The v15 export verified ONNX Runtime against PyTorch on every source dataset image.
         val parity = File(assetRoot, "leaf_model/manifest.json").readText()
         assertEquals(true, parity.contains("\"classAgreement\": 1.0"))
     }

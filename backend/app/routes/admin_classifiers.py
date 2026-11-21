@@ -98,13 +98,15 @@ def model_status(ai: Any = Depends(get_ai_service)) -> dict[str, Any]:
 
 
 @router.get("/ai/models")
-def model_versions(limit: int = Query(default=20, ge=1, le=100), ai: Any = Depends(get_ai_service)) -> dict[str, Any]:
-    return ai.list_models(limit)
+def model_versions(page: int = Query(default=1, ge=1), page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
+                  limit: int | None = Query(default=None, ge=1, le=100), ai: Any = Depends(get_ai_service)) -> dict[str, Any]:
+    return ai.list_models(limit if limit is not None else page_size, page)
 
 
 @router.get("/ai/jobs")
-def training_jobs(limit: int = Query(default=20, ge=1, le=100), ai: Any = Depends(get_ai_service)) -> dict[str, Any]:
-    return ai.list_jobs(limit)
+def training_jobs(page: int = Query(default=1, ge=1), page_size: int = Query(default=20, ge=1, le=100, alias="pageSize"),
+                 limit: int | None = Query(default=None, ge=1, le=100), ai: Any = Depends(get_ai_service)) -> dict[str, Any]:
+    return ai.list_jobs(limit if limit is not None else page_size, page)
 
 
 @router.post("/ai/retrain", status_code=202)

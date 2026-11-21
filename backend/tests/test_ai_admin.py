@@ -40,6 +40,7 @@ def run_jobs(client, after: timedelta = LATER) -> int:
 
 def train(client, headers) -> dict:
     fill_dataset(client, headers)
+    assert client.post(f"{API}/ai/retrain", headers=headers).status_code == 202
     assert run_jobs(client) == 1
     status = client.get(f"{API}/ai/model", headers=headers).json()
     assert status["status"] == "READY", status
@@ -132,23 +133,24 @@ def test_class_create_rename_conflict_and_validation(ai_client, admin_headers):
 
 
 # Images and embedding cache -----------------------------------------------------------------------
-def test_upload_persists_images_and_computes_each_feature_once(ai_client, admin_headers, fake_extractor, ai_settings):
+def test_upload_persists_images_without_embedding_or_training(ai_client, admin_headers, fake_extractor, ai_settings):
     healthy = classes_by_name(ai_client, admin_headers)["Healthy"]
     images = [(f"h{i}.png", leaf_image(CLASS_COLORS["Healthy"], i)) for i in range(2)]
     response = upload(ai_client, admin_headers, healthy["id"], images)
     assert response.status_code == 200, response.text
     body = response.json()
     assert len(body["uploaded"]) == 2 and body["rejected"] == []
-    assert body["embeddingsComputed"] == 2
-    assert fake_extractor.calls == [2]  # one batch, only the new images
+    assert body["embeddingsComputed"] == 0
+    assert body["job"] is None
+    assert fake_extractor.calls == []
     first = body["uploaded"][0]
-    assert first["embeddingStatus"] == "READY"
+    assert first["embeddingStatus"] == "PENDING"
     assert first["originalFilename"] == "h0.png"
     assert set(first) == {"id", "classId", "originalFilename", "mimeType", "fileSize", "width", "height", "embeddingStatus", "createdAt"}
-    assert len(list((ai_settings.ai.data_dir / "embeddings").glob("*.npy"))) == 2
+    assert len(list((ai_settings.ai.data_dir / "embeddings").glob("*.npy"))) == 0
 
     upload(ai_client, admin_headers, healthy["id"], [("h2.png", leaf_image(CLASS_COLORS["Healthy"], 2))])
-    assert fake_extractor.calls == [2, 1]  # old images were not re-embedded
+    assert fake_extractor.calls == []
     listed = ai_client.get(f"{API}/classifiers/{healthy['id']}/images", headers=admin_headers).json()
     assert listed["className"] == "Healthy" and len(listed["items"]) == 3
     assert classes_by_name(ai_client, admin_headers)["Healthy"]["imageCount"] == 3
@@ -205,7 +207,7 @@ def test_thumbnail_and_file_are_served_without_exposing_paths(ai_client, admin_h
     assert "classifier_images/" not in listing and "embeddings/" not in listing and "sha256" not in listing
 
 
-def test_deleting_an_image_removes_its_embedding_and_queues_a_rebuild(ai_client, admin_headers, ai_settings):
+def test_deleting_an_image_removes_its_embedding_without_queuing_a_rebuild(ai_client, admin_headers, ai_settings):
     status = train(ai_client, admin_headers)
     assert status["stale"] is False
     healthy = classes_by_name(ai_client, admin_headers)["Healthy"]
@@ -216,11 +218,12 @@ def test_deleting_an_image_removes_its_embedding_and_queues_a_rebuild(ai_client,
 
     response = ai_client.delete(f"{API}/classifiers/{healthy['id']}/images/{victim}", headers=admin_headers)
     assert response.status_code == 200
-    assert response.json()["job"]["status"] == "QUEUED"
+    assert response.json()["job"] is None
     assert not embedding.exists()
     assert not (ai_settings.ai.data_dir / "thumbnails" / f"{victim}.jpg").exists()
     status = ai_client.get(f"{API}/ai/model", headers=admin_headers).json()
-    assert status["status"] == "QUEUED" and status["stale"] is True
+    assert status["status"] == "READY" and status["stale"] is True
+    assert ai_client.app.state.ai.db.ai_jobs.count_documents({"status": {"$in": ["QUEUED", "TRAINING"]}}) == 0
     assert status["activeModel"]["modelVersion"] == 1  # still serving until the rebuild succeeds
     assert ai_client.delete(f"{API}/classifiers/{healthy['id']}/images/{victim}", headers=admin_headers).status_code == 404
 
@@ -229,7 +232,7 @@ def test_deleting_an_image_removes_its_embedding_and_queues_a_rebuild(ai_client,
 def test_insufficient_dataset_is_explained_and_not_trained(ai_client, admin_headers):
     healthy = classes_by_name(ai_client, admin_headers)["Healthy"]
     response = upload(ai_client, admin_headers, healthy["id"], [("h.png", leaf_image(CLASS_COLORS["Healthy"], 1))])
-    assert response.json()["job"] is None  # no auto job while the dataset is not ready
+    assert response.json()["job"] is None
     status = ai_client.get(f"{API}/ai/model", headers=admin_headers).json()
     assert status["status"] == "UNTRAINED"
     assert status["readiness"]["canTrain"] is False
@@ -240,28 +243,25 @@ def test_insufficient_dataset_is_explained_and_not_trained(ai_client, admin_head
     assert retrain.json()["error"]["details"]["problems"]
 
 
-def test_dataset_changes_are_coalesced_into_one_debounced_job(ai_client, admin_headers, fake_extractor):
+def test_dataset_changes_do_not_queue_training_and_manual_train_still_runs(ai_client, admin_headers, fake_extractor):
     classes = fill_dataset(ai_client, admin_headers, per_class=3)
     status = ai_client.get(f"{API}/ai/model", headers=admin_headers).json()
-    assert status["status"] == "QUEUED"
-    job = status["currentJob"]
-    assert job["trigger"] == "AUTO"
-    # Three more uploads arrive while the job is waiting: still exactly one job.
+    assert status["status"] == "UNTRAINED"
+    assert ai_client.app.state.ai.db.ai_jobs.count_documents({}) == 0
+    # Additional uploads also remain independent of training.
     for i in range(3):
         upload(ai_client, admin_headers, classes["Powdery Mildew"]["id"], [(f"m{i}.png", leaf_image(CLASS_COLORS["Powdery Mildew"], 900 + i))])
-    jobs = list(ai_client.app.state.ai.db.ai_jobs.find({}))
-    assert len(jobs) == 1
-    assert jobs[0]["coalesced_changes"] == 4  # 1 (dataset became ready) + 3 more uploads
-
-    assert ai_client.app.state.ai.run_due_jobs() == 0  # debounce window still open
+    assert ai_client.app.state.ai.db.ai_jobs.count_documents({}) == 0
+    explicit = ai_client.post(f"{API}/ai/retrain", headers=admin_headers)
+    assert explicit.status_code == 202 and explicit.json()["trigger"] == "MANUAL"
     embedded_before = fake_extractor.images_embedded
     assert run_jobs(ai_client) == 1
-    assert fake_extractor.images_embedded == embedded_before  # training reused every cached feature
+    assert fake_extractor.images_embedded == embedded_before + 12
 
-    done = ai_client.get(f"/api/v1/ai/jobs/{job['jobId']}", headers=admin_headers).json()
+    done = ai_client.get(f"/api/v1/ai/jobs/{explicit.json()['jobId']}", headers=admin_headers).json()
     assert done["status"] == "COMPLETE"
     assert done["modelVersion"] == 1
-    assert done["embeddingsComputed"] == 0 and done["embeddingsReused"] == 12
+    assert done["embeddingsComputed"] == 12 and done["embeddingsReused"] == 0
     assert ai_client.get("/api/v1/ai/jobs/nope", headers=admin_headers).status_code == 404
 
 
@@ -293,6 +293,21 @@ def test_trained_model_records_metrics_mapping_and_artifact(ai_client, admin_hea
     stored = ai_client.app.state.ai.db.ai_models.find_one({"model_version": 1})
     assert stored["status"] == "READY" and stored["active"] is True
     assert [entry["index"] for entry in stored["class_mapping"]] == [0, 1, 2]
+
+
+def test_successful_training_triggers_local_model_registry_sync(ai_client, admin_headers, ai_settings):
+    service = ai_client.app.state.ai
+    synced_versions = []
+
+    def sync_registry():
+        model = service.db.ai_models.find_one({}, {"_id": False}, sort=[("model_version", -1)])
+        artifact = ai_settings.ai.data_dir / model["artifact_path"]
+        assert artifact.is_file()
+        synced_versions.append(model["model_version"])
+
+    service.model_registry_sync = sync_registry
+    train(ai_client, admin_headers)
+    assert synced_versions == [1]
 
 
 def test_failed_training_keeps_the_previous_model_active(ai_client, admin_headers, monkeypatch):
@@ -327,7 +342,8 @@ def test_backbone_failure_during_training_is_an_error_not_a_crash(ai_client, adm
     fake_extractor.fail = BackboneUnavailable("weights not downloaded")
     upload(ai_client, admin_headers, classes["Healthy"]["id"], [("late.png", leaf_image(CLASS_COLORS["Healthy"], 5555))])
     image = ai_client.app.state.ai.db.classifier_images.find_one({"original_filename": "late.png"})
-    assert image["embedding_status"] == "ERROR"  # stored anyway, retried by training
+    assert image["embedding_status"] == "PENDING"  # upload performs no feature extraction
+    assert ai_client.post(f"{API}/ai/retrain", headers=admin_headers).status_code == 202
     assert run_jobs(ai_client) == 1
     status = ai_client.get(f"{API}/ai/model", headers=admin_headers).json()
     assert status["status"] == "ERROR" and "weights not downloaded" in status["lastError"]
@@ -336,7 +352,7 @@ def test_backbone_failure_during_training_is_an_error_not_a_crash(ai_client, adm
     ai_client.post(f"{API}/ai/retrain", headers=admin_headers)
     ai_client.app.state.ai.run_due_jobs()
     job = ai_client.app.state.ai.db.ai_jobs.find_one({"status": "COMPLETE"})
-    assert job["embeddings_computed"] == 1  # only the image that had failed
+    assert job["embeddings_computed"] == 13  # all image features are computed by the explicit run
 
 
 def test_backbone_config_change_invalidates_cached_features_and_model(ai_client, admin_headers, fake_extractor):
@@ -455,8 +471,8 @@ def test_rename_keeps_model_and_deleting_a_model_class_invalidates_it(ai_client,
     assert deleted.status_code == 200
     assert deleted.json() | {"job": None} == {"deletedImages": 4, "modelInvalidated": True, "datasetVersion": deleted.json()["datasetVersion"], "job": None}
     assert assess(ai_client, admin_headers, leaf_image(CLASS_COLORS["Healthy"], 556)).json()["error"]["code"] == "AI_MODEL_NOT_READY"
-    # The two remaining classes are still ready, so a rebuild was queued automatically.
-    assert deleted.json()["job"]["status"] == "QUEUED"
+    assert deleted.json()["job"] is None
+    assert ai_client.post(f"{API}/ai/retrain", headers=admin_headers).status_code == 202
     run_jobs(ai_client)
     status = ai_client.get(f"{API}/ai/model", headers=admin_headers).json()
     assert [c["name"] for c in status["activeModel"]["classes"]] == ["Healthy", "Leaf Spot"]
@@ -468,7 +484,8 @@ def test_new_class_appears_in_the_class_mapping_after_rebuild(ai_client, admin_h
     status = ai_client.get(f"{API}/ai/model", headers=admin_headers).json()
     assert status["stale"] is True and status["readiness"]["canTrain"] is False
     images = [(f"o{i}.png", leaf_image((30, 30, 200), 4000 + i)) for i in range(4)]
-    assert upload(ai_client, admin_headers, other["id"], images).json()["job"]["status"] == "QUEUED"
+    assert upload(ai_client, admin_headers, other["id"], images).json()["job"] is None
+    assert ai_client.post(f"{API}/ai/retrain", headers=admin_headers).status_code == 202
     run_jobs(ai_client)
     status = ai_client.get(f"{API}/ai/model", headers=admin_headers).json()
     assert [c["name"] for c in status["activeModel"]["classes"]] == ["Healthy", "Spotting", "Powdery Mildew", "Other"]

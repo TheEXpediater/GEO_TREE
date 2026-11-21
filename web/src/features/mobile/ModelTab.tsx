@@ -1,182 +1,82 @@
-import { BarChart3, BrainCircuit, Info, Server, Smartphone } from "lucide-react";
+import { BrainCircuit } from "lucide-react";
+import { useMemo, useState } from "react";
 
-import { useModelProfile } from "@/api/hooks";
-import type { EvaluationRecord, MetricRow } from "@/api/types";
-import { ConfusionMatrix } from "@/components/charts/Charts";
-import { Badge, Card, CardHeader, DataItem, EmptyState, ErrorState, Notice, Skeleton, StatusBadge } from "@/components/ui/Display";
-import { Table, Td, Th } from "@/components/ui/Navigation";
-import { formatCount, formatDateTime, formatPercent, humanize } from "@/lib/format";
+import { useAllModelVersions, useLocalModelVersions } from "@/api/hooks";
+import { Card, CardHeader, EmptyState, ErrorState, Skeleton } from "@/components/ui/Display";
+import { Pagination, Table, Td, Th } from "@/components/ui/Navigation";
+import { formatDateTime } from "@/lib/format";
 
-import { shortHash } from "./ReleaseTab";
+type ModelHistoryItem = { key: string; version: number; createdAt: string; architecture: string; labels: string; registry: string };
 
-function PerClassTable({ rows, label }: { rows: MetricRow[]; label: string }) {
-  if (!rows.length) return null;
-  return (
-    <Table label={label}>
-      <thead>
-        <tr>
-          <Th>Class</Th>
-          <Th align="right">Precision</Th>
-          <Th align="right">Recall</Th>
-          <Th align="right">F1</Th>
-          <Th align="right">Images</Th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.name}>
-            <Td className="font-medium">{r.name}</Td>
-            <Td align="right" className="num font-mono text-[13px]">{formatPercent(r.precision)}</Td>
-            <Td align="right" className="num font-mono text-[13px]">{formatPercent(r.recall)}</Td>
-            <Td align="right" className="num font-mono text-[13px]">{formatPercent(r.f1)}</Td>
-            <Td align="right" className="num">{r.support ?? "—"}</Td>
-          </tr>
-        ))}
-      </tbody>
-    </Table>
-  );
-}
-
-function Evaluation({ evaluation }: { evaluation: EvaluationRecord }) {
-  const cross = evaluation.type === "leave_one_source_out";
-  const correct = evaluation.details?.correct;
-  return (
-    <Card>
-      <CardHeader
-        icon={BarChart3}
-        title={`${evaluation.label} · model v${evaluation.modelVersion}`}
-        description={`${formatCount(evaluation.samples)} images · ${evaluation.evaluatedAt ? `run ${formatDateTime(evaluation.evaluatedAt)}` : "run date not recorded"} · source ${evaluation.sourceFile ?? "—"} (${shortHash(evaluation.sourceSha256, 8)})`}
-      />
-      <div className="space-y-4 px-5 pb-5">
-        {cross ? (
-          <>
-            <p className="text-sm">
-              Accuracy ranged <strong>{formatPercent(evaluation.details.accuracyMin)}</strong> to <strong>{formatPercent(evaluation.details.accuracyMax)}</strong> across held-out source folders.
-            </p>
-            <Table label="Accuracy per held-out source">
-              <thead><tr><Th>Held-out source</Th><Th align="right">Images</Th><Th align="right">Accuracy</Th><Th align="right">Macro F1</Th></tr></thead>
-              <tbody>
-                {Object.entries(evaluation.details.bySource ?? {}).map(([source, v]: [string, any]) => (
-                  <tr key={source}>
-                    <Td>{source}</Td>
-                    <Td align="right" className="num">{v.samples}</Td>
-                    <Td align="right" className="num font-mono text-[13px]">{formatPercent(v.accuracy)}</Td>
-                    <Td align="right" className="num font-mono text-[13px]">{formatPercent(v.macroF1)}</Td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </>
-        ) : (
-          <>
-            <dl className="grid gap-4 sm:grid-cols-4">
-              <DataItem label="Accuracy">{formatPercent(evaluation.accuracy)}{correct !== undefined ? ` (${correct}/${evaluation.samples})` : ""}</DataItem>
-              <DataItem label="Balanced accuracy">{formatPercent(evaluation.balancedAccuracy)}</DataItem>
-              <DataItem label="Macro F1">{formatPercent(evaluation.macroF1)}</DataItem>
-              <DataItem label="Images">{formatCount(evaluation.samples)}</DataItem>
-            </dl>
-            <div className="grid gap-4 xl:grid-cols-2">
-              <PerClassTable rows={evaluation.perClass} label="Per-class metrics" />
-              {evaluation.confusionMatrix?.matrix ? (
-                <div>
-                  <ConfusionMatrix labels={evaluation.confusionMatrix.labels} matrix={evaluation.confusionMatrix.matrix} />
-                  <p className="mt-2 text-xs text-ink-faint">Rows are the true class; columns the predicted class.</p>
-                </div>
-              ) : null}
-            </div>
-          </>
-        )}
-        {evaluation.limitations ? <Notice tone="amber" title="Limitations">{evaluation.limitations}</Notice> : null}
-      </div>
-    </Card>
-  );
+export function sortModelHistory<T extends { createdAt: string }>(items: T[], direction: "newest" | "oldest"): T[] {
+  return [...items].sort((a, b) => {
+    const delta = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+    return direction === "newest" ? -delta : delta;
+  });
 }
 
 export function ModelTab() {
-  const profile = useModelProfile();
-  if (profile.isLoading) return <Skeleton className="h-96" />;
-  if (profile.error || !profile.data) return <ErrorState error={profile.error} onRetry={() => profile.refetch()} />;
-  const { server, bundled, comparison, evaluations, latestJob } = profile.data;
+  const versions = useAllModelVersions();
+  const localVersions = useLocalModelVersions();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+  const [sort, setSort] = useState<"newest" | "oldest">("newest");
+  const items = useMemo<ModelHistoryItem[]>(() => {
+    const byVersion = new Map<number, ModelHistoryItem>();
+    for (const item of versions.data?.items ?? []) byVersion.set(item.modelVersion, {
+      key: `model-${item.modelVersion}`, version: item.modelVersion, createdAt: item.trainedAt,
+      architecture: item.modelDisplayName || item.model, labels: item.classes.map((entry) => entry.name).join(", "), registry: "Classifier",
+    });
+    for (const item of localVersions.data?.items ?? []) if (!byVersion.has(item.version)) byVersion.set(item.version, {
+      key: `model-${item.version}`, version: item.version, createdAt: item.createdAt,
+      architecture: item.manifest.modelDisplayName ?? item.manifest.architecture ?? "Registered model",
+      labels: item.manifest.classOrder?.join(", ") ?? "", registry: "Local training",
+    });
+    return [...byVersion.values()];
+  }, [versions.data, localVersions.data]);
+  const sortedItems = useMemo(() => sortModelHistory(items, sort), [items, sort]);
 
+  if (versions.isLoading || localVersions.isLoading) return <Skeleton className="h-56" />;
+  if (versions.error) return <ErrorState error={versions.error} onRetry={() => versions.refetch()} />;
+  if (localVersions.error) return <ErrorState error={localVersions.error} onRetry={() => localVersions.refetch()} />;
+
+  const pageItems = sortedItems.slice((page - 1) * pageSize, page * pageSize);
   return (
-    <div className="space-y-6">
-      {profile.data.pipeline ? (
-        <Notice tone="sky" icon={Info} title="One classifier, not one model per class">
-          <p>{profile.data.pipeline}</p>
-          <p className="mt-1">{profile.data.updateNote}</p>
-        </Notice>
-      ) : null}
-
-      {comparison ? (
-        <div className="flex flex-wrap gap-2" aria-label="Server and bundled model comparison">
-          <Badge tone={comparison.sameVersion ? "green" : "amber"} dot>{comparison.sameVersion ? "Server and APK use the same model version" : "Server model differs from the APK's model"}</Badge>
-          <Badge tone={comparison.sameClassOrder ? "green" : "red"} dot>{comparison.sameClassOrder ? "Same class order" : "Class order differs"}</Badge>
-          <Badge tone={comparison.sameFeatureExtractor ? "green" : "red"} dot>{comparison.sameFeatureExtractor ? "Same DINOv2 preprocessing" : "Feature extractor differs"}</Badge>
-        </div>
-      ) : null}
-
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card>
-          <CardHeader icon={Smartphone} title="Bundled in the served APK" description="What phones run offline (ONNX Runtime, no network needed)" />
-          {bundled ? (
-            <dl className="grid gap-4 px-5 pb-5 sm:grid-cols-2">
-              <DataItem label="Backbone">{bundled.backboneDisplayName ?? bundled.backbone} · {bundled.embeddingDimension}-d features</DataItem>
-              <DataItem label="Classifier head">v{bundled.modelVersion} · in APK {bundled.apkVersionName} ({bundled.apkVersionCode})</DataItem>
-              <DataItem label={`Classes (${bundled.classes.length}, in output order)`}>{bundled.classes.join(", ")}</DataItem>
-              <DataItem label="Confidence threshold">{bundled.confidenceThreshold ?? "—"}</DataItem>
-              <DataItem label="Inference">{bundled.inference}</DataItem>
-              <DataItem label="Bundle integrity">{bundled.integrityOk ? "Checksums match the export manifest" : "Checksums do NOT match the export manifest"}</DataItem>
-              <DataItem label="Head SHA-256" mono>{bundled.headSha256}</DataItem>
-              <DataItem label="ONNX SHA-256" mono>{bundled.onnxSha256}</DataItem>
-              <div className="sm:col-span-2"><DataItem label="Preprocessing / cache key" mono>{bundled.embeddingModel}</DataItem></div>
-            </dl>
-          ) : (
-            <p className="px-5 pb-5 text-sm text-ink-muted">{profile.data.bundledError ?? "No APK is served, or it has no bundled model."}</p>
-          )}
-        </Card>
-
-        <Card>
-          <CardHeader icon={Server} title="Active on the server" description={profile.data.serverAiRuntime ? "Trained from the current training dataset" : "Record only: this server does not run DINOv2 (AI disabled)"} />
-          {server ? (
-            <dl className="grid gap-4 px-5 pb-5 sm:grid-cols-2">
-              <DataItem label="Backbone">{server.backboneDisplayName ?? server.backbone} · {server.embeddingDimension}-d features</DataItem>
-              <DataItem label="Classifier head">v{server.modelVersion} · {humanize(server.head)}</DataItem>
-              <DataItem label={`Classes (${server.classes.length})`}>{server.classes.join(", ")}</DataItem>
-              <DataItem label="State"><StatusBadge status={server.status} /></DataItem>
-              <DataItem label="Trained">{formatDateTime(server.trainedAt)}</DataItem>
-              <DataItem label="Training / validation images">{formatCount(server.trainCount)} / {formatCount(server.validationCount)}</DataItem>
-              <div className="sm:col-span-2"><DataItem label="Preprocessing / cache key" mono>{server.embeddingModel}</DataItem></div>
-              {latestJob ? (
-                <div className="sm:col-span-2">
-                  <DataItem label="Latest training job">
-                    {humanize(latestJob.status)} · {formatDateTime(latestJob.createdAt)}{latestJob.modelVersion ? ` · produced v${latestJob.modelVersion}` : ""}{latestJob.errorMessage ? ` · ${latestJob.errorMessage}` : ""}
-                  </DataItem>
-                </div>
-              ) : null}
-            </dl>
-          ) : (
-            <p className="px-5 pb-5 text-sm text-ink-muted">No active model is recorded in this server's database.</p>
-          )}
-        </Card>
-      </div>
-
-      {server?.validation ? (
-        <Card>
-          <CardHeader
-            icon={BrainCircuit}
-            title={`${server.validation.label} · model v${server.modelVersion}`}
-            description={`${formatCount(server.validation.samples)} images · accuracy ${formatPercent(server.validation.accuracy)} · macro F1 ${formatPercent(server.validation.macroF1)}. Chosen from the same photo sessions as training, so it describes this dataset, not field accuracy.`}
-          />
-          <div className="grid gap-4 px-5 pb-5 xl:grid-cols-2">
-            <PerClassTable rows={server.validation.perClass} label="Validation per-class metrics" />
-            {server.validation.confusionMatrix?.matrix ? <ConfusionMatrix labels={server.validation.confusionMatrix.labels} matrix={server.validation.confusionMatrix.matrix} /> : null}
+    <Card>
+      <CardHeader icon={BrainCircuit} title="Registered model versions" description="Version history from the model registry." />
+      {sortedItems.length === 0 ? (
+        <EmptyState className="m-4" title="No model versions recorded" description="Versions appear here after a training run is registered." />
+      ) : (
+        <>
+          <div className="px-5 pb-3">
+            <label className="inline-flex items-center gap-2 text-sm text-ink-muted">
+              <span>Sort model versions</span>
+              <select aria-label="Sort model versions" value={sort} onChange={(event) => { setSort(event.target.value as "newest" | "oldest"); setPage(1); }} className="h-9 rounded-md border border-line-strong bg-surface px-2 text-ink">
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </label>
           </div>
-        </Card>
-      ) : null}
-
-      {evaluations.length ? evaluations.map((e) => <Evaluation key={e.id} evaluation={e} />) : (
-        <EmptyState icon={BarChart3} title="No held-out evaluation recorded" description="Locked-test and cross-source results appear here after they are recorded with scripts/record_model_evaluation.py." />
+          <Table label="Registered model versions">
+            <thead><tr><Th>Version</Th><Th>Registry</Th><Th>Created</Th><Th>Architecture</Th><Th>Class labels</Th></tr></thead>
+            <tbody>
+              {pageItems.map((item) => (
+                <tr key={item.key}>
+                  <Td className="num whitespace-nowrap font-mono font-semibold">v{item.version}</Td>
+                  <Td>{item.registry}</Td>
+                  <Td className="whitespace-nowrap">{formatDateTime(item.createdAt)}</Td>
+                  <Td>{item.architecture}</Td>
+                  <Td className="min-w-56 text-ink-muted">{item.labels || "—"}</Td>
+                </tr>
+              ))}
+            </tbody>
+          </Table>
+          <div className="px-5 py-3">
+            <Pagination page={page} pageSize={pageSize} total={sortedItems.length} onPage={setPage}
+              onPageSizeChange={(size) => { setPage(1); setPageSize(size); }} noun="versions" />
+          </div>
+        </>
       )}
-    </div>
+    </Card>
   );
 }

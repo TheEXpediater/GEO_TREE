@@ -56,7 +56,7 @@ function LatestAssessment({ tree }: { tree: Tree }) {
 
 export function TreesPage() {
   const navigate = useNavigate();
-  const [state, update] = useUrlState({ q: "", status: "active", photo: "", tag: "", sort: "-createdAt", page: "1" });
+  const [state, update] = useUrlState({ q: "", status: "active", photo: "", tag: "", sort: "-createdAt", page: "1", pageSize: "25" });
   const [search, setSearch] = useSearchBox(state.q, (q) => update({ q }));
   const tags = useTags();
   const trees = useTrees({
@@ -66,7 +66,7 @@ export function TreesPage() {
     tagId: state.tag,
     sort: state.sort,
     page: Number(state.page),
-    pageSize: 25,
+    pageSize: Number(state.pageSize),
   });
 
   return (
@@ -191,7 +191,7 @@ export function TreesPage() {
               ))}
             </ul>
             <div className="border-t border-line px-4 py-3">
-              <Pagination page={trees.data.page} pageSize={trees.data.pageSize} total={trees.data.total} onPage={(page) => update({ page: String(page) }, false)} noun="trees" />
+              <Pagination page={trees.data.page} pageSize={trees.data.pageSize} total={trees.data.total} loading={trees.isFetching} onPage={(page) => update({ page: String(page) }, false)} onPageSizeChange={(pageSize) => update({ pageSize: String(pageSize), page: "1" }, false)} noun="trees" />
             </div>
           </>
         ) : null}

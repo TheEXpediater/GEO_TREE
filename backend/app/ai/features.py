@@ -11,9 +11,11 @@ never used for prediction.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
@@ -27,6 +29,16 @@ logger = logging.getLogger(__name__)
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406], dtype=np.float32)
 IMAGENET_STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 PREPROCESSING_VERSION = 1
+DINOV2_VITS14_HUBCONF_SHA256 = "c1f5090e78ff940b72c076d2bf9c0310d1707c946b3d10e2d6f2b0bdf56a6f64"
+DINOV2_VITS14_WEIGHTS_SHA256 = "b938bf1bc15cd2ec0feacfe3a1bb553fe8ea9ca46a7e1d8d00217f29aef60cd9"
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 class BackboneUnavailable(RuntimeError):
@@ -115,11 +127,33 @@ class Dinov2FeatureExtractor:
         cache_dir = self._settings.resolved_model_cache_dir / "hub"
         cache_dir.mkdir(parents=True, exist_ok=True)
         torch.hub.set_dir(str(cache_dir))
-        logger.info("Loading %s from torch.hub (%s); cache %s", self.model_name, self._settings.hub_repo, cache_dir)
+        repo_name = self._settings.hub_repo.replace("/", "_")
+        cached_repo = cache_dir / f"{repo_name}_main"
+        hubconf = cached_repo / "hubconf.py"
+        checkpoint = cache_dir / "checkpoints" / "dinov2_vits14_pretrain.pth"
+        logger.info("Loading %s from the persistent DINOv2 Hub cache %s", self.model_name, cache_dir)
+        if not hubconf.is_file():
+            self._error = f"Cached official DINOv2 source is missing: {hubconf}. Run the DINOv2 cache preflight with approved network access."
+            raise BackboneUnavailable(self._error)
+        if not checkpoint.is_file() or checkpoint.stat().st_size == 0:
+            self._error = f"Cached official DINOv2 ViT-S/14 weights are missing or empty: {checkpoint}. Run the DINOv2 cache preflight with approved network access."
+            raise BackboneUnavailable(self._error)
+        hubconf_sha256 = _sha256_file(hubconf)
+        if hubconf_sha256 != DINOV2_VITS14_HUBCONF_SHA256:
+            self._error = f"Cached DINOv2 Hub entrypoint checksum mismatch at {hubconf}: expected {DINOV2_VITS14_HUBCONF_SHA256}, got {hubconf_sha256}."
+            raise BackboneUnavailable(self._error)
+        weights_sha256 = _sha256_file(checkpoint)
+        if weights_sha256 != DINOV2_VITS14_WEIGHTS_SHA256:
+            self._error = f"Cached DINOv2 ViT-S/14 checkpoint checksum mismatch at {checkpoint}: expected {DINOV2_VITS14_WEIGHTS_SHA256}, got {weights_sha256}."
+            raise BackboneUnavailable(self._error)
         try:
-            model = torch.hub.load(self._settings.hub_repo, self.model_name, trust_repo=True, skip_validation=True)
+            # Loading by the persistent local checkout avoids torch.hub's online GitHub
+            # branch probe (https://github.com/facebookresearch/dinov2/tree/main), which
+            # can fail with 504 before torch.hub considers the valid cached source/weights.
+            # No architecture or checkpoint fallback is allowed here.
+            model = torch.hub.load(str(cached_repo), self.model_name, source="local")
         except Exception as exc:  # noqa: BLE001 - network, missing weights, incompatible hub code
-            self._error = f"Could not load {self.model_name}: {exc}"
+            self._error = f"Could not load {self.model_name} from cached DINOv2 source {cached_repo} and weights {checkpoint}: {exc}"
             raise BackboneUnavailable(self._error) from exc
         model.eval()
         for parameter in model.parameters():

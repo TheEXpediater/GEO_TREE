@@ -7,27 +7,37 @@ import { formatCount } from "@/lib/format";
 import { IconButton } from "./Button";
 
 // Pagination -------------------------------------------------------------------------------------
-export function Pagination({ page, pageSize, total, onPage, noun = "records" }: {
+export function Pagination({ page, pageSize, total, onPage, onPageSizeChange, loading = false, noun = "records" }: {
   page: number;
   pageSize: number;
   total: number;
   onPage: (page: number) => void;
+  onPageSizeChange?: (pageSize: number) => void;
+  loading?: boolean;
   noun?: string;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = Math.min(total, page * pageSize);
   return (
-    <nav aria-label="Pagination" className="flex items-center justify-between gap-3 px-1 text-[13px] text-ink-muted">
+    <nav aria-label="Pagination" className="flex flex-wrap items-center justify-between gap-3 px-1 text-[13px] text-ink-muted">
       <p className="num">
         {total === 0 ? `No ${noun}` : `${formatCount(first)}–${formatCount(last)} of ${formatCount(total)} ${noun}`}
       </p>
-      <div className="flex items-center gap-1">
-        <IconButton icon={ChevronLeft} label="Previous page" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)} />
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {onPageSizeChange ? (
+          <label className="flex items-center gap-2">
+            <span>Rows per page</span>
+            <select aria-label="Rows per page" value={pageSize} disabled={loading} onChange={(event) => onPageSizeChange(Number(event.target.value))} className="h-8 rounded-md border border-line-strong bg-surface px-2 text-[13px] text-ink">
+              {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+            </select>
+          </label>
+        ) : <span>{pageSize} rows per page</span>}
+        <IconButton icon={ChevronLeft} label="Previous page" size="sm" disabled={loading || page <= 1} onClick={() => onPage(page - 1)} />
         <span className="num min-w-[4.5rem] text-center">
           Page {page} of {pages}
         </span>
-        <IconButton icon={ChevronRight} label="Next page" size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)} />
+        <IconButton icon={ChevronRight} label="Next page" size="sm" disabled={loading || page >= pages} onClick={() => onPage(page + 1)} />
       </div>
     </nav>
   );
@@ -50,7 +60,7 @@ export function Tabs<T extends string>({ items, value, onChange, label }: { item
     refs.current[next.id]?.focus();
   }
   return (
-    <div role="tablist" aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1">
+    <div role="tablist" aria-label={label} className="-mx-1 flex flex-wrap gap-1 border-b border-line px-1">
       {items.map((item) => {
         const selected = item.id === value;
         const Icon = item.icon;
@@ -198,7 +208,7 @@ export function OverflowMenu({ items, label }: { items: MenuItem[]; label: strin
 // Table ------------------------------------------------------------------------------------------
 export function Table({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <div className="overflow-x-auto">
+    <div role="region" aria-label={`${label} table viewport`} tabIndex={0} className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss">
       <table className="w-full min-w-[640px] border-separate border-spacing-0 text-sm" aria-label={label}>
         {children}
       </table>
@@ -208,7 +218,7 @@ export function Table({ children, label }: { children: ReactNode; label: string 
 
 export function Th({ children, className, align = "left" }: { children?: ReactNode; className?: string; align?: "left" | "right" }) {
   return (
-    <th scope="col" className={cn("sticky top-0 border-b border-line bg-cream/80 px-4 py-2.5 text-2xs font-semibold uppercase tracking-wider text-ink-faint backdrop-blur", align === "right" ? "text-right" : "text-left", className)}>
+    <th scope="col" className={cn("border-b border-line bg-cream px-4 py-2.5 text-2xs font-semibold uppercase tracking-wider text-ink-faint", align === "right" ? "text-right" : "text-left", className)}>
       {children}
     </th>
   );

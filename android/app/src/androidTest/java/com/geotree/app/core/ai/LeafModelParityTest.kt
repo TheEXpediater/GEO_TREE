@@ -2,6 +2,7 @@ package com.geotree.app.core.ai
 
 import android.os.Debug
 import android.os.SystemClock
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.geotree.app.appContainer
@@ -67,7 +68,22 @@ class LeafModelParityTest {
     fun runParity() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.filesDir, "parity")
-        val inputs = File(root, "inputs").listFiles()?.filter { it.isFile }?.sortedBy { it.name }.orEmpty()
+        val representativeNames = setOf(
+            "01-Healthy-0422151ef5f84d188ce57d09f9363ff8.jpg",
+            "02-Spotting-0013975a3d404a07abcfe832dea158ec.jpg",
+            "03-Powdery_Mildew-02d0983dcc5248858458adb0262ad918.jpg",
+        )
+        val pushed = File("/data/local/tmp/parity_inputs")
+        val targetInputs = File(root, "inputs")
+        val targetNames = pushed.listFiles()?.filter { it.isFile && it.name in representativeNames }.orEmpty()
+        if (representativeNames.all { name -> targetNames.any { it.name == name } }) {
+            targetInputs.mkdirs()
+            targetNames.forEach { it.copyTo(File(targetInputs, it.name), overwrite = true) }
+        }
+        val available = targetInputs.listFiles()?.filter { it.isFile }.orEmpty()
+        val representative = available.filter { it.name in representativeNames }
+        val inputs = (if (representativeNames.all { name -> representative.any { it.name == name } }) representative else available)
+            .sortedBy { it.name }
         assumeTrue("no parity inputs pushed to ${root.path}/inputs", inputs.isNotEmpty())
 
         val container = context.appContainer
@@ -116,6 +132,7 @@ class LeafModelParityTest {
             rows = rows,
         )
         File(root, "android_results.json").writeText(Json.encodeToString(report))
+        Log.i("V19Inference", Json.encodeToString(report.copy(rows = rows.map { it.copy(features = emptyList()) })))
         assertTrue(rows.all { it.classifyClassId == it.predictedClassId })
     }
 

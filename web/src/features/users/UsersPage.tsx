@@ -180,9 +180,9 @@ function ResetDialog({ user, onClose }: { user: User | null; onClose: () => void
 
 export function UsersPage() {
   const { user: actor } = useAuth();
-  const [state, update] = useUrlState({ q: "", role: "", status: "", page: "1" });
+  const [state, update] = useUrlState({ q: "", role: "", status: "", page: "1", pageSize: "25" });
   const [search, setSearch] = useSearchBox(state.q, (q) => update({ q }));
-  const users = useUsers({ q: state.q, role: state.role, status: state.status, page: Number(state.page), pageSize: 25 });
+  const users = useUsers({ q: state.q, role: state.role, status: state.status, page: Number(state.page), pageSize: Number(state.pageSize) });
   const setStatus = useUpdateUser();
   const toast = useToast();
   const [editing, setEditing] = useState<{ open: boolean; user: User | null }>({ open: false, user: null });
@@ -281,7 +281,7 @@ export function UsersPage() {
               </tbody>
             </Table>
             <div className="border-t border-line px-4 py-3">
-              <Pagination page={users.data.page} pageSize={users.data.pageSize} total={users.data.total} onPage={(page) => update({ page: String(page) }, false)} noun="accounts" />
+              <Pagination page={users.data.page} pageSize={users.data.pageSize} total={users.data.total} loading={users.isFetching} onPage={(page) => update({ page: String(page) }, false)} onPageSizeChange={(pageSize) => update({ pageSize: String(pageSize), page: "1" }, false)} noun="accounts" />
             </div>
           </>
         )}

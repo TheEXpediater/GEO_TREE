@@ -58,8 +58,8 @@ android {
         applicationId = "com.geotree.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.8.2"
+        versionCode = 16
+        versionName = "0.8.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -77,6 +77,7 @@ android {
     buildTypes {
         debug {
             buildConfigField("String", "DEFAULT_BASE_URL", "\"$debugBaseUrl\"")
+            buildConfigField("String", "DEV_SERVER_HINT", "\"Emulator: http://10.0.2.2:8000\\nPhone on Wi-Fi: http://<laptop-LAN-IP>:8000\"")
             // Development/test credentials: present in debug builds only (release stays empty).
             buildConfigField("String", "DEV_EMAIL", "\"$prefillEmail\"")
             buildConfigField("String", "DEV_PASSWORD", "\"$prefillPassword\"")
@@ -86,6 +87,7 @@ android {
             isDebuggable = false
             signingConfigs.findByName("distribution")?.let { signingConfig = it }
             buildConfigField("String", "DEFAULT_BASE_URL", "\"$releaseBaseUrl\"")
+            buildConfigField("String", "DEV_SERVER_HINT", "\"\"")
             buildConfigField("String", "DEV_EMAIL", "\"\"")
             buildConfigField("String", "DEV_PASSWORD", "\"\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

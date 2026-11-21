@@ -174,6 +174,8 @@ def test_ai_settings_validation_rejects_unsupported_choices():
     with pytest.raises(RuntimeError):
         AiSettings(model_name="dinov2_vitg14").validate()
     with pytest.raises(RuntimeError):
+        AiSettings(model_name="dinov2_vitb14").validate()
+    with pytest.raises(RuntimeError):
         AiSettings(image_size=330).validate()
     with pytest.raises(RuntimeError):
         AiSettings(device="tpu").validate()

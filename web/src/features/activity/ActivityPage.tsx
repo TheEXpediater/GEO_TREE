@@ -21,9 +21,9 @@ function iconFor(action: string): LucideIcon {
 }
 
 export function ActivityPage() {
-  const [state, update] = useUrlState({ action: "", actor: "", page: "1" });
+  const [state, update] = useUrlState({ action: "", actor: "", page: "1", pageSize: "30" });
   const [actor, setActor] = useSearchBox(state.actor, (value) => update({ actor: value }));
-  const activity = useActivity({ action: state.action, actor: state.actor, page: Number(state.page), pageSize: 30 });
+  const activity = useActivity({ action: state.action, actor: state.actor, page: Number(state.page), pageSize: Number(state.pageSize) });
 
   return (
     <div className="space-y-6">
@@ -67,7 +67,7 @@ export function ActivityPage() {
               })}
             </ol>
             <div className="border-t border-line px-4 py-3">
-              <Pagination page={activity.data.page} pageSize={activity.data.pageSize} total={activity.data.total} onPage={(page) => update({ page: String(page) }, false)} noun="entries" />
+              <Pagination page={activity.data.page} pageSize={activity.data.pageSize} total={activity.data.total} loading={activity.isFetching} onPage={(page) => update({ page: String(page) }, false)} onPageSizeChange={(pageSize) => update({ pageSize: String(pageSize), page: "1" }, false)} noun="entries" />
             </div>
           </>
         )}

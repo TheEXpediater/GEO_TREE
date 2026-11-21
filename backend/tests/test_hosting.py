@@ -95,6 +95,7 @@ def _fill(client, headers, per_class=4):
     for index, (name, color) in enumerate(CLASS_COLORS.items()):
         files = [("files", (f"{name}{i}.png", leaf_image(color, index * 100 + i), "image/png")) for i in range(per_class)]
         assert client.post(f"/api/v1/admin/classifiers/{classes[name]['id']}/images", files=files, headers=headers).status_code == 200
+    assert client.post("/api/v1/admin/ai/retrain", headers=headers).status_code == 202
 
 
 @pytest.fixture
@@ -124,6 +125,7 @@ def test_low_memory_defers_feature_extraction_and_training_keeps_previous_model(
     assert upload.json()["uploaded"][0]["embeddingStatus"] == "PENDING"
     assert fake_extractor.images_embedded == embedded_before
 
+    assert client.post("/api/v1/admin/ai/retrain", headers=headers).status_code == 202
     assert ai.run_due_jobs(later) == 0  # deferred, not failed
     status = client.get("/api/v1/admin/ai/model", headers=headers).json()
     assert status["status"] == "QUEUED"
@@ -135,7 +137,7 @@ def test_low_memory_defers_feature_extraction_and_training_keeps_previous_model(
     assert ai.run_due_jobs(later) == 1
     status = client.get("/api/v1/admin/ai/model", headers=headers).json()
     assert status["status"] == "READY" and status["activeModel"]["modelVersion"] == v1 + 1
-    assert status["lastJob"]["embeddingsComputed"] == 1  # only the deferred image, once
+    assert status["lastJob"]["embeddingsComputed"] == 1  # only the newly registered image is embedded
     assert status["resourceGuard"]["deferred"] is False
 
 

@@ -150,7 +150,7 @@ export function ErrorState({ error, onRetry, className }: { error: unknown; onRe
       <EmptyState
         icon={AlertTriangle}
         title="The AI subsystem is off on this server"
-        description="Classifier classes, training images and model training need a GEO Tree server with AI enabled."
+        description="Classifier classes, training images and model training need a Vane server with AI enabled."
         className={className}
       />
     );

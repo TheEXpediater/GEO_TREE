@@ -1,10 +1,11 @@
 import { BarChart3, GitBranch, History, Info } from "lucide-react";
+import { useState } from "react";
 
 import { useJobs, useModelStatus, useModelVersions, useRetrain } from "@/api/hooks";
 import type { ModelView } from "@/api/types";
 import { ConfusionMatrix } from "@/components/charts/Charts";
 import { Badge, Card, CardHeader, EmptyState, ErrorState, Notice, PageHeader, Skeleton, StatusBadge, errorMessage } from "@/components/ui/Display";
-import { Table, Td, Th } from "@/components/ui/Navigation";
+import { Pagination, Table, Td, Th } from "@/components/ui/Navigation";
 import { useToast } from "@/components/ui/Toast";
 import { formatCount, formatDateTime, formatPercent, humanize } from "@/lib/format";
 
@@ -63,9 +64,13 @@ function Metrics({ model }: { model: ModelView }) {
 }
 
 export function ModelsPage() {
+  const [versionPage, setVersionPage] = useState(1);
+  const [versionPageSize, setVersionPageSize] = useState(25);
+  const [jobPage, setJobPage] = useState(1);
+  const [jobPageSize, setJobPageSize] = useState(25);
   const status = useModelStatus();
-  const versions = useModelVersions();
-  const jobs = useJobs();
+  const versions = useModelVersions({ page: versionPage, pageSize: versionPageSize });
+  const jobs = useJobs({ page: jobPage, pageSize: jobPageSize });
   const retrain = useRetrain();
   const toast = useToast();
 
@@ -112,6 +117,7 @@ export function ModelsPage() {
         {versions.isLoading ? <div className="p-4"><Skeleton className="h-24" /></div> : versions.error ? <ErrorState className="m-4" error={versions.error} /> : !versions.data?.items.length ? (
           <p className="px-5 py-6 text-sm text-ink-faint">No model versions yet.</p>
         ) : (
+          <>
           <Table label="Model versions">
             <thead>
               <tr>
@@ -140,6 +146,11 @@ export function ModelsPage() {
               ))}
             </tbody>
           </Table>
+          <div className="px-5 py-3">
+            <Pagination page={versions.data.page} pageSize={versions.data.pageSize} total={versions.data.total} loading={versions.isFetching}
+              onPage={setVersionPage} onPageSizeChange={(size) => { setVersionPage(1); setVersionPageSize(size); }} noun="versions" />
+          </div>
+          </>
         )}
       </Card>
 
@@ -148,6 +159,7 @@ export function ModelsPage() {
         {jobs.isLoading ? <div className="p-4"><Skeleton className="h-24" /></div> : jobs.error ? <ErrorState className="m-4" error={jobs.error} /> : !jobs.data?.items.length ? (
           <p className="px-5 py-6 text-sm text-ink-faint">No training jobs yet.</p>
         ) : (
+          <>
           <Table label="Training jobs">
             <thead>
               <tr>
@@ -174,6 +186,11 @@ export function ModelsPage() {
               ))}
             </tbody>
           </Table>
+          <div className="px-5 py-3">
+            <Pagination page={jobs.data.page} pageSize={jobs.data.pageSize} total={jobs.data.total} loading={jobs.isFetching}
+              onPage={setJobPage} onPageSizeChange={(size) => { setJobPage(1); setJobPageSize(size); }} noun="jobs" />
+          </div>
+          </>
         )}
       </Card>
     </div>

@@ -41,6 +41,7 @@ def legacy_dataset(ai_client, admin_headers):
     for name, color in CLASS_COLORS_OLD.items():
         cid = classes_by_name(ai_client, admin_headers)[name]["id"]
         upload(ai_client, admin_headers, cid, [(f"old_{name}_{i}.png", leaf_image(color, 7_000 + i)) for i in range(4)])
+    ai_client.post("/api/v1/admin/ai/retrain", headers=admin_headers)
     assert run_jobs(ai_client) == 1
     tree = tree_payload()
     assert ai_client.post("/api/v1/trees/sync", json=tree, headers=admin_headers).status_code == 200

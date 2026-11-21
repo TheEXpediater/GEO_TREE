@@ -5,7 +5,6 @@ import {
   Images,
   Layers,
   LayoutDashboard,
-  FlaskConical,
   LogOut,
   Map as MapIcon,
   Menu,
@@ -24,8 +23,6 @@ import { useAuth } from "@/auth/AuthContext";
 import { Wordmark } from "@/components/Logo";
 import { cn } from "@/lib/cn";
 import { humanize } from "@/lib/format";
-import { useQuery } from "@tanstack/react-query";
-import { request } from "@/api/client";
 
 interface NavItem {
   to: string;
@@ -57,7 +54,7 @@ export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
   {
     label: "Administration",
     items: [
-      { to: "/mobile", label: "Mobile Settings", icon: Smartphone },
+      { to: "/mobile", label: "Settings", icon: Smartphone },
       { to: "/users", label: "Users", icon: Users },
       { to: "/activity", label: "Activity Log", icon: Activity },
     ],
@@ -76,15 +73,14 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/classifiers\/[^/]+/, "Training Images", "/classifiers"],
   [/^\/classifiers/, "Classifiers"],
   [/^\/models/, "Models & Training"],
-  [/^\/local-model-console/, "Local Model Console"],
-  [/^\/mobile/, "Mobile Settings"],
+  [/^\/mobile/, "Settings"],
   [/^\/users/, "Users"],
   [/^\/activity/, "Activity Log"],
 ];
 
 function useCrumbs(pathname: string): Array<{ label: string; to?: string }> {
   const match = TITLES.find(([pattern]) => pattern.test(pathname));
-  if (!match) return [{ label: "GEO Tree" }];
+  if (!match) return [{ label: "Vane" }];
   const [, title, parent] = match;
   if (!parent) return [{ label: title }];
   const parentTitle = TITLES.find(([pattern]) => pattern.test(parent))?.[1] ?? "";
@@ -93,15 +89,7 @@ function useCrumbs(pathname: string): Array<{ label: string; to?: string }> {
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname } = useLocation();
-  const localConsole = useQuery({
-    queryKey: ["local-model-console-capabilities"],
-    queryFn: () => request<{ enabled: boolean }>("/api/v1/local-model-console/capabilities"),
-    retry: false,
-    staleTime: Infinity,
-  });
-  const groups = localConsole.data?.enabled
-    ? [...NAV_GROUPS, { label: "Model development", items: [{ to: "/local-model-console", label: "Local Model Console", icon: FlaskConical }] }]
-    : NAV_GROUPS;
+  const groups = NAV_GROUPS;
   return (
     <nav aria-label="Main" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
       {groups.map((group) => (
@@ -175,7 +163,7 @@ function Sidebar({ onNavigate, footer = true }: { onNavigate?: () => void; foote
   return (
     <div className="flex h-full flex-col bg-forest">
       <div className="flex h-16 items-center px-5">
-        <Link to="/" onClick={onNavigate} className="rounded-lg focus-visible:outline-cream" aria-label="GEO Tree dashboard">
+        <Link to="/" onClick={onNavigate} className="rounded-lg focus-visible:outline-cream" aria-label="Vane dashboard">
           <Wordmark inverse />
         </Link>
       </div>
@@ -193,7 +181,7 @@ export function AppShell() {
 
   useEffect(() => setMobileOpen(false), [location.pathname]);
   useEffect(() => {
-    document.title = `${crumbs[crumbs.length - 1].label} · GEO Tree Admin`;
+    document.title = `${crumbs[crumbs.length - 1].label} · Vane`;
   }, [crumbs]);
 
   return (
@@ -236,7 +224,7 @@ export function AppShell() {
             </button>
             <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
               <ol className="flex items-center gap-1.5 text-sm">
-                <li className="hidden text-ink-faint sm:block">GEO Tree</li>
+                <li className="hidden text-ink-faint sm:block">Vane</li>
                 {crumbs.map((crumb, index) => (
                   <li key={crumb.label} className="flex min-w-0 items-center gap-1.5">
                     <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 text-ink-faint", index === 0 && "hidden sm:block")} aria-hidden />

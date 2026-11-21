@@ -60,6 +60,9 @@ backend/atlas-credentials.*
 !backend/.env.example
 GEO_Tree_Test.zip
 
+# V20 release bundle is preserved outside the repository; the standalone APK is already ignored.
+/vane_v20.zip
+
 # AI runtime data: dataset images, cached DINOv2 features, model artifacts, weight caches,
 # and the temporary local batch-test folders (never commit)
 backend/ai_data/
@@ -99,3 +102,11 @@ tools/distribution/release/
 # Web administration (web/): dependencies and the production build the API serves
 web/node_modules/
 backend/web_dist/
+
+# Isolated DINOv3 ViT-S+/16 experiment outputs (keep code, manifests, tests, and reports visible)
+/experiments/dinov3-splus/weights/*.pth
+/experiments/dinov3-splus/weights/*.onnx
+/experiments/dinov3-splus/training/features/*.npz
+/experiments/dinov3-splus/android-test/android/app/src/main/assets/*.onnx
+/experiments/dinov3-splus/android-test/android/app/build/
+/experiments/dinov3-splus/android-test/android/app/release/*.apk

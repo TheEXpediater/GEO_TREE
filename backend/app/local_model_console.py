@@ -11,12 +11,14 @@ import hashlib
 import io
 import json
 import logging
+import os
 import re
 import shutil
 import threading
 import urllib.error
 import urllib.request
 import uuid
+import zipfile
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,7 +26,8 @@ from typing import Any
 
 import numpy as np
 from PIL import Image, ImageOps
-from pymongo import ASCENDING, DESCENDING, ReturnDocument
+from pymongo import ASCENDING, DESCENDING
+from pymongo.errors import DuplicateKeyError
 from pymongo.database import Database
 
 from app.ai.config import AiSettings
@@ -34,8 +37,17 @@ from app.ai.images import make_thumbnail, validate_image
 from app.ai.metrics import classification_metrics
 from app.ai.mobile import head_document
 from app.errors import ApiError
+from app.repositories import ai_repository
 
 logger = logging.getLogger(__name__)
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
 
 CLASS_NAMES = ("Healthy", "Spotting", "Powdery Mildew")
 SPLITS = ("train", "validation", "test")
@@ -88,6 +100,7 @@ class LocalModelConsole:
         max_image_bytes: int,
         code_revision: str = "unknown",
         apk_builder_url: str | None = None,
+        release_signer_sha256: str | None = None,
     ):
         self.db = db
         self.source_db = source_db
@@ -98,6 +111,7 @@ class LocalModelConsole:
         self.max_image_bytes = max_image_bytes
         self.code_revision = code_revision
         self.apk_builder_url = apk_builder_url.rstrip("/") if apk_builder_url else None
+        self.release_signer_sha256 = release_signer_sha256.lower().replace(":", "") if release_signer_sha256 else None
         self._lock = threading.Lock()
         self._build_lock = threading.Lock()
         self._cancel: dict[str, threading.Event] = {}
@@ -105,7 +119,7 @@ class LocalModelConsole:
         self._build_threads: dict[str, threading.Thread] = {}
 
     def start(self) -> None:
-        for directory in ("dataset", "thumbnails", "snapshots", "models", "builds"):
+        for directory in ("dataset", "thumbnails", "snapshots", "models", "builds", "registry/models", "releases"):
             (self.root / directory).mkdir(parents=True, exist_ok=True)
         self.db.console_images.create_index([("id", ASCENDING)], unique=True, name="uniq_console_image_id")
         self.db.console_images.create_index([("sha256", ASCENDING)], unique=True, name="uniq_console_image_sha256")
@@ -114,6 +128,11 @@ class LocalModelConsole:
         self.db.console_runs.create_index([("id", ASCENDING)], unique=True, name="uniq_console_run_id")
         self.db.console_models.create_index([("version", ASCENDING)], unique=True, name="uniq_console_model_version")
         self.db.console_builds.create_index([("id", ASCENDING)], unique=True, name="uniq_console_build_id")
+        self.db.console_builds.create_index([("cacheKey", ASCENDING)], unique=True, sparse=True, name="uniq_console_build_cache_key")
+        self.db.console_releases.create_index([("id", ASCENDING)], unique=True, name="uniq_console_release_id")
+        self.db.console_releases.create_index([("apkSha256", ASCENDING)], unique=True, name="uniq_console_release_apk_sha256")
+        self.sync_source_models()
+        self._register_baseline_release()
         self.db.console_runs.update_many(
             {"status": {"$in": ["QUEUED", "RUNNING"]}},
             {"$set": {"status": "FAILED", "finishedAt": self._now(), "error": "The console restarted while this run was active. Start a new run from the same snapshot."}},
@@ -123,6 +142,227 @@ class LocalModelConsole:
             {"$set": {"status": "FAILED", "finishedAt": self._now(), "error": "The console restarted while this APK build was active."}},
         )
         self._seed_current_dataset_once()
+
+    def sync_source_models(self) -> int:
+        """Idempotently mirror real admin-AI model records and immutable artifacts locally."""
+        imported = 0
+        source_root = self.settings.data_dir.resolve()
+        models = list(self.source_db.ai_models.find({}, {"_id": False}).sort("model_version", ASCENDING))
+        current_max = max([int(row.get("version", 0)) for row in self.db.console_models.find({}, {"version": True})] +
+                          [int(row.get("model_version", 0)) for row in models] + [0])
+        self.source_db.counters.update_one({"_id": ai_repository.MODEL_VERSION}, {"$max": {"value": current_max}}, upsert=True)
+        for source in models:
+            version = int(source.get("model_version", 0))
+            if version < 1:
+                continue
+            artifact_ref = str(source.get("artifact_path", ""))
+            source_path = (source_root / artifact_ref).resolve()
+            artifact_available = source_path.is_relative_to(source_root) and source_path.is_file()
+            source_sha = _file_sha256(source_path) if artifact_available else None
+            artifact_path = None
+            if artifact_available and source_sha:
+                artifact_path = f"registry/models/v{version}/{source_sha}.npz"
+                target = self._path(artifact_path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if not target.is_file() or _file_sha256(target) != source_sha:
+                    temporary = target.with_name(f".{target.name}.{self._id()}.tmp")
+                    shutil.copy2(source_path, temporary)
+                    if _file_sha256(temporary) != source_sha:
+                        temporary.unlink(missing_ok=True)
+                        raise RuntimeError(f"Model v{version} artifact failed checksum verification during import.")
+                    os.replace(temporary, target)
+
+            class_rows = sorted(source.get("class_mapping", []), key=lambda row: row.get("index", 0))
+            class_order = [str(row.get("name", "")) for row in class_rows]
+            class_ids = {str(row.get("name", "")): str(row.get("class_id", "")) for row in class_rows}
+            embedding_model = source.get("embedding_model")
+            embedding_dimension = int(source.get("embedding_dimension") or 0)
+            labels_compatible = class_order == list(CLASS_NAMES)
+            android_compatible = bool(
+                artifact_available and embedding_model == self.extractor.cache_key
+                and embedding_dimension == self.extractor.dimension and labels_compatible
+                and self._preprocessing_compatible()
+            )
+            bundled_match = self._matches_bundled_artifact(source_path, version) if artifact_available else False
+            created_at = source.get("created_at") or source.get("trained_at") or self._now()
+            source_metrics = source.get("metrics") or {}
+            manifest = {
+                "version": version,
+                "architecture": source.get("backbone_display_name") or source.get("backbone") or "Unknown architecture",
+                "modelDisplayName": source.get("backbone_display_name") or source.get("backbone") or "Unknown architecture",
+                "classOrder": class_order,
+                "classIds": class_ids,
+                "preprocessing": {"embeddingModel": embedding_model, "embeddingDimension": embedding_dimension,
+                                  "imageSize": self.settings.image_size},
+                "inputShape": [3, self.settings.image_size, self.settings.image_size],
+                "modelFormat": "numpy-linear-head",
+                "artifactPath": artifact_path,
+                "artifactSha256": source_sha,
+                "artifactAvailable": bool(artifact_available),
+                "trainingRunId": source.get("job_id"),
+                "datasetVersion": source.get("dataset_version"),
+                "datasetSnapshotId": None,
+                "evaluation": source_metrics,
+                "createdAt": created_at,
+            }
+            existing = self.db.console_models.find_one({"version": version}, {"_id": False})
+            locally_approved = bool(existing and existing.get("registrySource") == "geo_tree.ai_models" and existing.get("approved"))
+            row = {
+                "version": version, "name": f"Tamarind classifier v{version}",
+                "status": source.get("status", "UNKNOWN"), "approved": locally_approved,
+                "approvedAt": existing.get("approvedAt") if locally_approved else None,
+                "registrySource": "geo_tree.ai_models", "sourceModelId": source.get("id"),
+                "sourceTrainingRunId": source.get("job_id"), "sourceDatasetVersion": source.get("dataset_version"),
+                "artifactAvailable": bool(artifact_available), "artifactSha256": source_sha,
+                "androidCompatibility": "COMPATIBLE" if android_compatible else "INCOMPATIBLE",
+                "releaseEligible": bool(bundled_match or (locally_approved and android_compatible and artifact_available)),
+                "isBundledBaseline": bool(bundled_match),
+                "provenance": "Existing Android bundle" if bundled_match else "Admin AI training registry import",
+                "manifest": manifest, "createdAt": created_at,
+            }
+            # Do not replace a model generated by the local console if registries collide.
+            if existing is None or existing.get("registrySource") == "geo_tree.ai_models":
+                self.db.console_models.update_one({"version": version}, {"$set": row}, upsert=True)
+            imported += 1
+        return imported
+
+    def _matches_bundled_artifact(self, artifact: Path, version: int) -> bool:
+        if self.bundled_model_dir is None:
+            return False
+        try:
+            head = json.loads((self.bundled_model_dir / "classifier_head.json").read_text(encoding="utf-8"))
+            if int(head.get("modelVersion", -1)) != version:
+                return False
+            with np.load(artifact, allow_pickle=False) as trained:
+                return (head.get("serverArtifactSha256") == _file_sha256(artifact)
+                        and all(np.array_equal(trained[key], np.asarray(head[key])) for key in ("weights", "bias", "mean", "scale")))
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            return False
+
+    def _can_package_model(self, model: dict[str, Any]) -> bool:
+        """Allow approved console models and verified completed admin-AI candidates to be packaged.
+
+        Candidate packaging is a local review artifact only; it never changes the model's approval
+        state. The source registry model and its completed training job must still exist.
+        """
+        if model.get("approved"):
+            return True
+        if model.get("registrySource") != "geo_tree.ai_models" or model.get("status") != "READY":
+            return False
+        version = model.get("version")
+        source_id = model.get("sourceModelId")
+        run_id = model.get("sourceTrainingRunId")
+        if not isinstance(version, int) or not isinstance(source_id, str) or not isinstance(run_id, str):
+            return False
+        source = self.source_db.ai_models.find_one({"id": source_id, "model_version": version}, {"_id": False, "id": True})
+        job = self.source_db.ai_jobs.find_one({"id": run_id, "model_version": version, "status": "COMPLETE"},
+                                              {"_id": False, "id": True})
+        return source is not None and job is not None
+
+    def _can_package_experimental_model(self, model: dict[str, Any]) -> bool:
+        """Allow an explicitly requested local experimental build without approving the model."""
+        manifest = model.get("manifest", {})
+        artifact = self._path(str(manifest.get("artifactPath", "")))
+        if model.get("approved"):
+            return False
+        if model.get("registrySource") == "local_model_console":
+            compatible_record = (model.get("status") == "EVALUATED"
+                                 and manifest.get("gate", {}).get("status") == "PASS")
+        elif model.get("registrySource") == "geo_tree.ai_models":
+            compatible_record = self._can_package_model(model)
+        else:
+            compatible_record = False
+        compatible_record = bool(compatible_record and artifact.is_file()
+                                and hashlib.sha256(artifact.read_bytes()).hexdigest() == manifest.get("artifactSha256"))
+        if not compatible_record:
+            return False
+        try:
+            head = LinearHead.load(artifact)
+            expected_ids = [manifest.get("classIds", {}).get(name) for name in CLASS_NAMES]
+            return (head.class_ids == expected_ids and head.weights.shape == (len(CLASS_NAMES), self.extractor.dimension)
+                    and head.bias.shape == (len(CLASS_NAMES),)
+                    and all(np.isfinite(value).all() for value in (head.weights, head.bias, head.mean, head.scale)))
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
+
+    def _register_baseline_release(self) -> None:
+        """Index an already verified baseline APK copied to persistent release storage."""
+        path = self._path("releases/baseline/GEO-Tree-v0.8.5-model-v15.apk")
+        if not path.is_file():
+            return
+        checksum = _file_sha256(path)
+        try:
+            with zipfile.ZipFile(path) as archive:
+                if archive.testzip() is not None:
+                    return
+                head_bytes = archive.read("assets/leaf_model/classifier_head.json")
+                manifest_bytes = archive.read("assets/leaf_model/manifest.json")
+                head = json.loads(head_bytes)
+                manifest = json.loads(manifest_bytes)
+                model_version = int(head["modelVersion"])
+                if model_version != 15:
+                    return
+                if hashlib.sha256(head_bytes).hexdigest() != manifest.get("head", {}).get("sha256"):
+                    return
+                embedded_model_sha = str(head.get("serverArtifactSha256") or "")
+                baseline_model = self.db.console_models.find_one({"version": model_version}, {"_id": False})
+                if not baseline_model or embedded_model_sha != baseline_model.get("artifactSha256") or not baseline_model.get("isBundledBaseline"):
+                    return
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile, json.JSONDecodeError):
+            logger.warning("Baseline APK candidate failed archive or model-manifest validation.")
+            return
+        android_source_sha = None
+        if self.apk_builder_url:
+            try:
+                build_inputs = self._android_build_inputs()
+                if build_inputs["versionName"] != "0.8.5" or build_inputs["versionCode"] != 16:
+                    logger.warning("Baseline APK source version differs from the current Android release inputs.")
+                    return
+                android_source_sha = build_inputs["sourceSha256"]
+            except ApiError as exc:
+                logger.warning("Could not capture baseline Android source fingerprint: %s", exc.message)
+        signer_sha = self.release_signer_sha256 or "071b9904d58bd907b6bfb5520555d55f31f29b2b7436b3218067d827efe43321"
+        fingerprint_inputs = {"androidSourceSha256": android_source_sha, "packageName": "com.geotree.app",
+                              "appVersion": "0.8.5", "versionCode": 16, "buildVariant": "release",
+                              "modelVersion": model_version, "modelArtifactSha256": embedded_model_sha,
+                              "apkSha256": checksum, "signerSha256": signer_sha,
+                              "releaseBaseUrl": "https://geo-tree.onrender.com"}
+        build_config_fingerprint = hashlib.sha256(json.dumps(
+            fingerprint_inputs, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")).hexdigest()
+        record = {
+            "id": "baseline-0.8.5-code16-model-v15", "releaseType": "BASELINE", "status": "READY",
+            "appVersion": "0.8.5", "versionCode": 16, "packageName": "com.geotree.app",
+            "modelVersion": model_version, "modelArtifactSha256": embedded_model_sha,
+            "apkPath": "releases/baseline/GEO-Tree-v0.8.5-model-v15.apk", "apkSha256": checksum,
+            "apkSize": path.stat().st_size, "signerSha256": signer_sha,
+            "buildVariant": "release", "androidSourceFingerprint": android_source_sha,
+            "buildConfigFingerprint": build_config_fingerprint,
+            "buildConfigFingerprintScope": "Verified release identity and current source inputs; source hash is not embedded in the reused APK.",
+            "verified": {"archive": True, "embeddedModelVersion": model_version,
+                         "modelHeadSha256": hashlib.sha256(head_bytes).hexdigest(),
+                         "modelManifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
+                         "packageName": "com.geotree.app", "appVersion": "0.8.5", "versionCode": 16,
+                         "signerSha256": self.release_signer_sha256 or "071b9904d58bd907b6bfb5520555d55f31f29b2b7436b3218067d827efe43321"},
+            "createdAt": datetime.fromtimestamp(path.stat().st_mtime, tz=timezone.utc),
+        }
+        self.db.console_releases.update_one({"id": record["id"]}, {"$set": record}, upsert=True)
+        zip_name = f"GEO-Tree-v0.8.5-model-v15-{build_config_fingerprint[:12]}.zip"
+        zip_path = self._path(f"releases/baseline/{zip_name}")
+        if not zip_path.is_file():
+            manifest_payload = {key: value for key, value in record.items() if key != "verified"}
+            manifest_payload["apkPath"] = path.name
+            temporary = zip_path.with_suffix(f".{self._id()}.tmp")
+            with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.write(path, path.name)
+                archive.writestr("release-manifest.json", json.dumps(manifest_payload, indent=2, default=str))
+                archive.writestr("SHA256SUMS.txt", f"{checksum}  {path.name}\n")
+            os.replace(temporary, zip_path)
+        zip_checksum = _file_sha256(zip_path)
+        self.db.console_releases.update_one({"id": record["id"]}, {"$set": {
+            "zipPath": zip_path.relative_to(self.root).as_posix(),
+            "zipSha256": zip_checksum, "zipSize": zip_path.stat().st_size,
+        }})
 
     def stop(self) -> None:
         for event in list(self._cancel.values()):
@@ -530,12 +770,14 @@ class LocalModelConsole:
             validation_metrics = self._score(head, validation, extracted, class_by_name)
             test_metrics = self._score(head, test, extracted, class_by_name)
             baseline = self._score_bundled(test, extracted, class_by_name)
+            prediction_evidence = {
+                "validation": self._prediction_rows(head, validation, extracted, class_by_name, "validation"),
+                "lockedTest": self._prediction_rows(head, test, extracted, class_by_name, "test"),
+            }
             if cancel.is_set():
                 raise _Cancelled()
             self._log(run_id, f"Final test evaluation: {test_metrics['correct']}/{test_metrics['samples']} correct; comparison uses the same test images.", 0.82)
-            version = int(self.db.console_counters.find_one_and_update(
-                {"_id": "model_version"}, {"$inc": {"value": 1}}, upsert=True, return_document=ReturnDocument.AFTER
-            )["value"])
+            version = ai_repository.next_model_version(self.source_db)
             artifact_rel = f"models/model_v{version}.npz"
             artifact = self._path(artifact_rel)
             head.save(artifact)
@@ -560,12 +802,14 @@ class LocalModelConsole:
                 "trainingConfiguration": {"head": "logistic_regression", "seed": seed, "cGrid": [0.01, 0.1, 1.0, 10.0], "selectedC": head.c,
                                           "trainCount": len(train), "validationCount": len(validation), "testCount": len(test)},
                 "codeRevision": self.code_revision, "validationMetrics": validation_metrics, "testMetrics": test_metrics,
-                "baseline": baseline, "gate": gate, "artifactPath": artifact_rel, "artifactSha256": artifact_sha,
+                "baseline": baseline, "predictionEvidence": prediction_evidence,
+                "gate": gate, "artifactPath": artifact_rel, "artifactSha256": artifact_sha,
                 "createdAt": now,
             }
             self._path(f"models/model_v{version}.json").write_text(json.dumps(manifest, indent=2, default=str), encoding="utf-8")
             model = {"version": version, "status": "EVALUATED" if gate["status"] == "PASS" else "INCOMPATIBLE",
-                     "approved": False, "manifest": manifest, "createdAt": now}
+                     "approved": False, "registrySource": "local_model_console", "trainingRunId": run_id,
+                     "manifest": manifest, "createdAt": now}
             self.db.console_models.insert_one(model)
             self.db.console_runs.update_one({"id": run_id}, {"$set": {
                 "status": "COMPLETE", "progress": 1.0, "finishedAt": self._now(), "modelVersion": version,
@@ -590,6 +834,24 @@ class LocalModelConsole:
         predictions = head.predict(np.stack([features[row["imageId"]] for row in rows])) if rows else []
         raw = classification_metrics(expected, predictions, labels=[class_ids[name] for name in CLASS_NAMES])
         return self._named_metrics(raw, class_ids)
+
+    def _prediction_rows(
+        self, head: LinearHead, rows: list[dict[str, Any]], features: dict[str, np.ndarray],
+        class_ids: dict[str, str], split: str,
+    ) -> list[dict[str, Any]]:
+        if not rows:
+            return []
+        labels = [class_ids[name] for name in CLASS_NAMES]
+        names = {class_ids[name]: name for name in CLASS_NAMES}
+        scores = head.predict_proba(np.stack([features[row["imageId"]] for row in rows]))
+        return [{
+            "imageId": row["imageId"], "groundTruth": row["className"],
+            "prediction": names[labels[int(score.argmax())]],
+            "classScores": {names[label]: float(score[index]) for index, label in enumerate(labels)},
+            "topScore": float(score.max()), "split": split,
+            "captureGroup": row.get("captureGroup"), "sourcePart": row.get("sourcePart"),
+            "originalFilename": row.get("originalFilename"),
+        } for row, score in zip(rows, scores)]
 
     def _score_bundled(self, rows: list[dict[str, Any]], features: dict[str, np.ndarray], class_ids: dict[str, str]) -> dict[str, Any] | None:
         if not rows:
@@ -628,11 +890,43 @@ class LocalModelConsole:
                     return {"source": "currently approved local candidate", "version": version, "comparable": False,
                             "metrics": None, "reason": "The approved model class IDs differ from this dataset snapshot."}
                 return {"source": "currently approved local candidate", "version": version, "comparable": True,
-                        "metrics": self._score(head, rows, features, class_ids)}
+                        "metrics": self._score(head, rows, features, class_ids),
+                        "predictions": self._prediction_rows(head, rows, features, class_ids, "test")}
             except (OSError, ValueError, KeyError, TypeError):
                 logger.exception("Could not evaluate the currently approved local model on the snapshot test set")
                 return {"source": "currently approved local candidate", "version": version, "comparable": False,
                         "metrics": None, "reason": "The approved model artifact could not be loaded for a same-test-set comparison."}
+
+        active = self.source_db.ai_models.find_one({"active": True}, {"_id": False})
+        if active is not None:
+            version = active.get("model_version")
+            artifact_path = (self.settings.data_dir / str(active.get("artifact_path", ""))).resolve()
+            source_root = self.settings.data_dir.resolve()
+            try:
+                mapping = sorted(active.get("class_mapping", []), key=lambda row: row.get("index", 0))
+                model_class_order = [str(row.get("name", "")) for row in mapping]
+                model_class_ids = [str(row.get("class_id", "")) for row in mapping]
+                if (not artifact_path.is_relative_to(source_root) or not artifact_path.is_file()
+                        or active.get("backbone") != self.settings.model_name
+                        or active.get("embedding_model") != self.extractor.cache_key
+                        or model_class_order != list(CLASS_NAMES)
+                        or model_class_ids != [class_ids[name] for name in CLASS_NAMES]):
+                    return {"source": "currently active DINOv2 model", "version": version, "comparable": False,
+                            "metrics": None, "reason": "The active source model is missing or incompatible with this snapshot."}
+                artifact_sha = _file_sha256(artifact_path)
+                head = LinearHead.load(artifact_path)
+                if head.class_ids != model_class_ids:
+                    return {"source": "currently active DINOv2 model", "version": version, "comparable": False,
+                            "metrics": None, "reason": "The active source model class IDs differ from this snapshot."}
+                return {"source": "currently active DINOv2 model", "version": version,
+                        "artifactSha256": artifact_sha, "comparable": True,
+                        "metrics": self._score(head, rows, features, class_ids),
+                        "predictions": self._prediction_rows(head, rows, features, class_ids, "test")}
+            except (OSError, ValueError, KeyError, TypeError):
+                logger.exception("Could not evaluate the active DINOv2 model on the locked test set")
+                return {"source": "currently active DINOv2 model", "version": version,
+                        "comparable": False, "metrics": None,
+                        "reason": "The active source model artifact could not be loaded for a same-test-set comparison."}
         if self.bundled_model_dir is None:
             return {"source": "currently bundled Android model", "comparable": False, "metrics": None,
                     "reason": "The checked-in Android model bundle is not mounted."}
@@ -754,8 +1048,38 @@ class LocalModelConsole:
             except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError):
                 bundled = {"error": "The bundled Android model manifest is missing or unreadable."}
         approved = next((row["version"] for row in rows if row.get("approved")), None)
-        return {"items": [{"version": row["version"], "status": row["status"], "approved": row.get("approved", False),
-                            "createdAt": row["createdAt"], "manifest": row["manifest"]} for row in rows],
+        items = []
+        for row in rows:
+            manifest = row.get("manifest", {})
+            artifact = self._path(str(manifest.get("artifactPath", "")))
+            artifact_ok = artifact.is_file() and hashlib.sha256(artifact.read_bytes()).hexdigest() == manifest.get("artifactSha256")
+            compatible = (manifest.get("preprocessing", {}).get("embeddingModel") == self.extractor.cache_key
+                          and manifest.get("classOrder") == list(CLASS_NAMES) and self._preprocessing_compatible())
+            baseline = bool(row.get("isBundledBaseline"))
+            packageable = baseline or self._can_package_model(row)
+            item = {"version": row["version"], "status": row["status"], "approved": row.get("approved", False),
+                          "eligibleForApk": bool(packageable and compatible and artifact_ok),
+                          "artifactAvailable": bool(artifact_ok),
+                          "isBundledBaseline": baseline,
+                          "androidCompatibility": "COMPATIBLE" if compatible else row.get("androidCompatibility", "INCOMPATIBLE"),
+                          "releaseEligibility": "BASELINE" if baseline else "APPROVED" if row.get("approved") and compatible and artifact_ok else "TRAINED_CANDIDATE" if packageable and compatible and artifact_ok else "NOT_ELIGIBLE",
+                          "trainingRunId": row.get("sourceTrainingRunId") or row.get("trainingRunId"),
+                          "createdAt": row["createdAt"], "manifest": manifest}
+            evidence_path = self.settings.data_dir / "evaluations" / f"evaluation_v{row['version']}_locked_test.json"
+            if evidence_path.is_file():
+                try:
+                    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+                    item["releaseAssessment"] = {
+                        "status": evidence.get("promotionAssessment", {}).get("status", "EVALUATED"),
+                        "reason": evidence.get("promotionAssessment", {}).get("reason"),
+                        "evaluation": evidence.get("test"),
+                        "baseline": (evidence.get("baseline") or {}).get("metrics"),
+                        "sourceFile": evidence_path.name,
+                    }
+                except (OSError, ValueError, TypeError):
+                    logger.warning("Could not read locked evaluation evidence for model v%s", row["version"])
+            items.append(item)
+        return {"items": items,
                 "bundledAndroidModel": bundled, "approvedVersion": approved,
                 "latestCandidateVersion": rows[0]["version"] if rows else None}
 
@@ -772,39 +1096,173 @@ class LocalModelConsole:
         self.db.console_models.update_one({"version": version}, {"$set": {"approved": True, "approvedAt": self._now()}})
         return {"version": version, "approved": True}
 
-    def build_model(self, version: int) -> dict[str, Any]:
-        model = self.db.console_models.find_one({"version": version, "approved": True}, {"_id": False})
+    def _android_build_inputs(self) -> dict[str, Any]:
+        if not self.apk_builder_url:
+            raise ApiError(503, "APK_BUILDER_UNAVAILABLE", "The local APK builder service is not configured.")
+        try:
+            request = urllib.request.Request(self.apk_builder_url + "/fingerprint", method="GET")
+            with urllib.request.urlopen(request, timeout=30) as response:
+                value = json.loads(response.read().decode("utf-8"))
+        except Exception as exc:  # noqa: BLE001 - builder is an isolated local service
+            raise ApiError(503, "APK_BUILDER_UNAVAILABLE", f"Android build inputs could not be verified: {str(exc)[:240]}") from exc
+        if not re.fullmatch(r"[0-9a-f]{64}", str(value.get("sourceSha256", ""))):
+            raise ApiError(503, "APK_BUILDER_UNAVAILABLE", "The local APK builder returned an invalid Android source fingerprint.")
+        if not isinstance(value.get("versionCode"), int) or not isinstance(value.get("versionName"), str):
+            raise ApiError(503, "APK_BUILDER_UNAVAILABLE", "The Android release version could not be read from the build inputs.")
+        settings = {"variant": "release", "task": ":android:app:verifyReleaseBaseUrl :android:app:assembleRelease",
+                    "package": "com.geotree.app", "signer": "established-release-signer",
+                    "versioning": "base+local.{build}[.experimental].model.{version}"}
+        value["buildSettingsSha256"] = hashlib.sha256(json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        return value
+
+    @staticmethod
+    def _cache_key(inputs: dict[str, Any], release_version: str, version_code: int) -> str:
+        payload = {**inputs, "releaseVersion": release_version, "versionCode": version_code}
+        return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+    def _find_verified_cached_build(self, version: int, artifact_sha256: str, inputs: dict[str, Any],
+                                    expected_release_version: str | None = None,
+                                    expected_version_code: int | None = None) -> dict[str, Any] | None:
+        query = {"modelVersion": version, "modelArtifactSha256": artifact_sha256,
+                 "androidSourceSha256": inputs["sourceSha256"], "baseVersionCode": inputs["versionCode"],
+                 "baseVersionName": inputs["versionName"], "buildSettingsSha256": inputs["buildSettingsSha256"],
+                 "status": "COMPLETE"}
+        rows = self.db.console_builds.find(query, {"_id": False}).sort("createdAt", DESCENDING)
+        for row in rows:
+            result = row.get("result", {})
+            release_version, version_code = result.get("apkVersion"), result.get("versionCode")
+            if not isinstance(release_version, str) or not isinstance(version_code, int):
+                continue
+            if ((expected_release_version is not None and release_version != expected_release_version)
+                    or (expected_version_code is not None and version_code != expected_version_code)):
+                continue
+            expected = self._cache_key({"modelVersion": version, "modelArtifactSha256": artifact_sha256,
+                                        "androidSourceSha256": inputs["sourceSha256"], "baseVersionCode": inputs["versionCode"],
+                                        "baseVersionName": inputs["versionName"], "buildSettingsSha256": inputs["buildSettingsSha256"]},
+                                       release_version, version_code)
+            if row.get("cacheKey") != expected:
+                continue
+            try:
+                self.apk_file(row["id"])
+            except ApiError:
+                continue
+            return row
+        return None
+
+    def cached_build(self, version: int) -> dict[str, Any] | None:
+        model = self.db.console_models.find_one({"version": version}, {"_id": False})
+        if model is None or not self._can_package_model(model):
+            return None
+        manifest = model.get("manifest", {})
+        artifact = self._path(str(manifest.get("artifactPath", "")))
+        digest = manifest.get("artifactSha256")
+        if not artifact.is_file() or hashlib.sha256(artifact.read_bytes()).hexdigest() != digest:
+            return None
+        inputs = self._android_build_inputs()
+        build_number = version
+        release_version = f"{inputs['versionName']}+local.{build_number}.model.{version}"
+        version_code = inputs["versionCode"] + build_number
+        row = self._find_verified_cached_build(version, digest, inputs,
+                                               expected_release_version=release_version,
+                                               expected_version_code=version_code)
+        return self._build_view(row) if row else None
+
+    def build_model(self, version: int, build_number: int | None = None,
+                    experimental: bool = False) -> dict[str, Any]:
+        if not isinstance(experimental, bool):
+            raise ApiError(422, "INVALID_EXPERIMENTAL_FLAG", "Experimental must be a boolean.")
+        if build_number is not None and (not isinstance(build_number, int) or isinstance(build_number, bool) or build_number < 1):
+            raise ApiError(422, "INVALID_BUILD_NUMBER", "Build number must be a positive integer.")
+        if experimental and build_number is None:
+            raise ApiError(422, "INVALID_BUILD_NUMBER", "Experimental releases require an explicit local build number.")
+        model = self.db.console_models.find_one({"version": version}, {"_id": False})
+        normal_packageable = bool(model and self._can_package_model(model))
+        experimental_packageable = bool(experimental and model and self._can_package_experimental_model(model))
+        if (experimental and not experimental_packageable) or (not experimental and not normal_packageable):
+            model = None
         if model is None:
-            raise ApiError(409, "CONSOLE_MODEL_NOT_APPROVED", "Select an approved model version before building an APK.")
+            if experimental:
+                raise ApiError(409, "CONSOLE_EXPERIMENTAL_NOT_AVAILABLE",
+                               "The requested version is not a checksum-valid, completed local DINOv2 candidate eligible for an experimental build.")
+            baseline = self.db.console_releases.find_one({"modelVersion": version, "releaseType": "BASELINE", "status": "READY"}, {"_id": False})
+            if baseline is not None:
+                path, _ = self.release_file(baseline["id"])
+                return {"id": baseline["id"], "modelVersion": version, "status": "COMPLETE",
+                        "createdAt": baseline["createdAt"], "result": {
+                            "apkPath": baseline["apkPath"], "apkVersion": baseline["appVersion"],
+                            "versionCode": baseline["versionCode"], "fileSize": path.stat().st_size,
+                            "verifiedSha256": baseline["apkSha256"], "zipPath": baseline.get("zipPath"),
+                            "zipSha256": baseline.get("zipSha256"), "zipSize": baseline.get("zipSize"),
+                            "signerSha256": baseline.get("signerSha256"), "modelVersion": version,
+                        }}
+            raise ApiError(409, "CONSOLE_MODEL_NOT_APPROVED", "Select an approved model or a completed, verified training candidate before building an APK.")
         manifest = model["manifest"]
         if manifest["preprocessing"]["embeddingModel"] != self.extractor.cache_key or manifest["classOrder"] != list(CLASS_NAMES):
             raise ApiError(409, "CONSOLE_MODEL_INCOMPATIBLE", "The model preprocessing or class order does not match the bundled Android loader.")
         artifact = self._path(manifest["artifactPath"])
         if not artifact.is_file() or hashlib.sha256(artifact.read_bytes()).hexdigest() != manifest["artifactSha256"]:
             raise ApiError(409, "CONSOLE_MODEL_CHECKSUM", "Model artifact is missing or its SHA-256 checksum changed.")
-        if not self.apk_builder_url:
-            raise ApiError(503, "APK_BUILDER_UNAVAILABLE", "The local APK builder service is not configured.")
+        artifact_sha256 = manifest["artifactSha256"]
+        inputs = self._android_build_inputs()
+        build_number = build_number or version
+        release_marker = ".experimental" if experimental else ""
+        release_version = f"{inputs['versionName']}+local.{build_number}{release_marker}.model.{version}"
+        version_code = inputs["versionCode"] + build_number
+        cached = self._find_verified_cached_build(version, artifact_sha256, inputs,
+                                                  expected_release_version=release_version,
+                                                  expected_version_code=version_code)
+        if cached:
+            return self._build_view(cached)
+        stable = {"modelVersion": version, "modelArtifactSha256": artifact_sha256,
+                  "androidSourceSha256": inputs["sourceSha256"], "baseVersionCode": inputs["versionCode"],
+                  "baseVersionName": inputs["versionName"], "buildSettingsSha256": inputs["buildSettingsSha256"]}
+        # The generated Android release identity is deterministic for one model/source/settings set.
+        # This keeps cache hits stable and lets a damaged/failed artifact retry under the same key.
+        cache_key = self._cache_key(stable, release_version, version_code)
+        existing = self.db.console_builds.find_one({"cacheKey": cache_key}, {"_id": False})
+        if existing and existing.get("status") in {"QUEUED", "RUNNING"}:
+            return self._build_view(existing)
         if not self._build_lock.acquire(blocking=False):
-            raise ApiError(409, "CONSOLE_BUILD_BUSY", "An APK build is already running.")
+            raise ApiError(409, "CONSOLE_BUILD_BUSY", "Another APK build is already running.")
         try:
-            asset_dir = self._write_android_export(model)
-            build_number = int(self.db.console_counters.find_one_and_update(
-                {"_id": "apk_build_number"}, {"$inc": {"value": 1}}, upsert=True, return_document=ReturnDocument.AFTER
-            )["value"])
-            build_id = self._id()
-            row = {"id": build_id, "modelVersion": version, "buildNumber": build_number, "status": "QUEUED",
-                   "createdAt": self._now(), "logs": ["Release APK build queued."]}
-            self.db.console_builds.insert_one(row)
-            thread = threading.Thread(target=self._run_build, args=(build_id, version, build_number),
+            asset_dir = self._write_android_export(model, experimental=experimental, build_number=build_number)
+            if existing:
+                build_id = existing["id"]
+                self.db.console_builds.update_one({"id": build_id}, {"$set": {
+                    "status": "QUEUED", "updatedAt": self._now(), "error": None, "finishedAt": None,
+                    "experimental": experimental, "releaseStatus": "EXPERIMENTAL" if experimental else "STANDARD",
+                    "logs": ["APK build retry queued."],
+                }, "$unset": {"result": "", "startedAt": ""}})
+                row = self.db.console_builds.find_one({"id": build_id}, {"_id": False})
+            else:
+                build_id = self._id()
+                row = {"id": build_id, **stable, "cacheKey": cache_key, "modelVersion": version,
+                       "buildNumber": build_number, "releaseVersion": release_version, "versionCode": version_code,
+                       "experimental": experimental,
+                       "releaseStatus": "EXPERIMENTAL" if experimental else "STANDARD",
+                       "status": "QUEUED", "createdAt": self._now(), "updatedAt": self._now(),
+                       "logs": ["Release APK build queued."]}
+                try:
+                    self.db.console_builds.insert_one(dict(row))
+                except DuplicateKeyError:
+                    self._build_lock.release()
+                    duplicate = self.db.console_builds.find_one({"cacheKey": cache_key}, {"_id": False})
+                    if duplicate:
+                        return self._build_view(duplicate)
+                    raise
+            thread = threading.Thread(target=self._run_build,
+                                      args=(build_id, version, build_number, inputs["sourceSha256"], experimental),
                                       name=f"local-apk-build-{build_id[:8]}", daemon=True)
             self._build_threads[build_id] = thread
             thread.start()
             return self._build_view(row)
         except Exception:
-            self._build_lock.release()
+            if self._build_lock.locked():
+                self._build_lock.release()
             raise
 
-    def _write_android_export(self, model: dict[str, Any]) -> Path:
+    def _write_android_export(self, model: dict[str, Any], experimental: bool = False,
+                              build_number: int | None = None) -> Path:
         if self.bundled_model_dir is None or not self._preprocessing_compatible():
             raise ApiError(409, "CONSOLE_MODEL_INCOMPATIBLE", "The checked-in Android model bundle is missing or checksum-invalid.")
         base_manifest_path = self.bundled_model_dir / "manifest.json"
@@ -815,6 +1273,9 @@ class LocalModelConsole:
             raise ApiError(409, "CONSOLE_MODEL_INCOMPATIBLE", "The checked-in Android class order differs from the local model registry.")
         manifest = model["manifest"]
         head = LinearHead.load(self._path(manifest["artifactPath"]))
+        created_at = manifest.get("createdAt")
+        if isinstance(created_at, datetime):
+            created_at = created_at.isoformat()
         class_ids = manifest["classIds"]
         mapping = [{"index": index, "class_id": class_ids[label], "name": label}
                    for index, label in enumerate(CLASS_NAMES)]
@@ -830,36 +1291,68 @@ class LocalModelConsole:
         export.pop("evaluation", None)  # the documented locked-test result belongs only to bundled v4.
         export["head"] = {"file": "classifier_head.json", "sha256": hashlib.sha256(head_bytes).hexdigest()}
         version = int(model["version"])
-        target = self._path(f"builds/export_v{version}")
+        export["modelVersion"] = version
+        export["architecture"] = manifest.get("architecture")
+        export["sourceArtifact"] = {"path": manifest.get("artifactPath"), "sha256": manifest.get("artifactSha256")}
+        # The checked-in bundle manifest describes its own historical model. Carrying that
+        # training block into a candidate export would misidentify the candidate's dataset/job.
+        export["training"] = {
+            "jobId": manifest.get("trainingRunId") or model.get("trainingRunId"),
+            "datasetVersion": manifest.get("datasetVersion"),
+            "datasetSnapshotId": manifest.get("datasetSnapshotId"),
+            "createdAt": created_at,
+            "source": ("geo_tree.ai_jobs" if model.get("registrySource") == "geo_tree.ai_models"
+                       else "local_model_console"),
+            "immutableSnapshotRecorded": bool(manifest.get("datasetSnapshotId")),
+        }
+        export["codeRevision"] = "not-recorded-by-source-training-job"
+        if experimental:
+            export["releaseStatus"] = "EXPERIMENTAL"
+            export["releaseBuildNumber"] = build_number
+        if manifest.get("evaluation"):
+            export["evaluation"] = {"validation": manifest["evaluation"]}
+        export_name = f"export_v{version}_experimental_{build_number}" if experimental else f"export_v{version}"
+        target = self._path(f"builds/{export_name}")
         if target.exists():
             existing_head = target / "classifier_head.json"
-            if existing_head.is_file() and hashlib.sha256(existing_head.read_bytes()).hexdigest() == export["head"]["sha256"]:
+            existing_manifest = target / "manifest.json"
+            if (existing_head.is_file() and existing_manifest.is_file()
+                    and hashlib.sha256(existing_head.read_bytes()).hexdigest() == export["head"]["sha256"]
+                    and json.loads(existing_manifest.read_text(encoding="utf-8")) == export):
                 return target
-            raise ApiError(409, "CONSOLE_EXPORT_EXISTS", "A different Android export already exists for this model version; existing build artifacts were kept.")
-        temporary = self._path(f"builds/.export_v{version}_{self._id()}")
+            raise ApiError(409, "CONSOLE_EXPORT_EXISTS", "A different Android export already exists for this model/release status; existing build artifacts were kept.")
+        temporary = self._path(f"builds/.{export_name}_{self._id()}")
         temporary.mkdir(parents=True)
         try:
             backbone_name = base_manifest["backbone"]["file"]
             shutil.copy2(self.bundled_model_dir / backbone_name, temporary / backbone_name)
             (temporary / "classifier_head.json").write_bytes(head_bytes)
             (temporary / "manifest.json").write_text(json.dumps(export, indent=2), encoding="utf-8")
-            self._path(f"builds/export_v{version}").parent.mkdir(parents=True, exist_ok=True)
+            self._path(f"builds/{export_name}").parent.mkdir(parents=True, exist_ok=True)
             temporary.rename(target)
             return target
         except Exception:
             shutil.rmtree(temporary, ignore_errors=True)
             raise
 
-    def _run_build(self, build_id: str, version: int, build_number: int) -> None:
+    def _run_build(self, build_id: str, version: int, build_number: int, source_sha256: str,
+                   experimental: bool = False) -> None:
         try:
             self.db.console_builds.update_one({"id": build_id}, {"$set": {"status": "RUNNING", "startedAt": self._now()}})
-            self._append_build_log(build_id, f"Building approved model v{version} with the fixed Gradle release task.")
-            body = json.dumps({"modelVersion": version, "buildNumber": build_number}).encode("utf-8")
+            model_row = self.db.console_models.find_one({"version": version}, {"_id": False}) or {}
+            approval_status = "APPROVED" if model_row.get("approved") else "NOT_APPROVED_CANDIDATE"
+            release_status = "EXPERIMENTAL" if experimental else approval_status
+            self._append_build_log(build_id, f"Building model v{version} ({release_status}) with the fixed Gradle release task.")
+            body = json.dumps({"modelVersion": version, "buildNumber": build_number,
+                               "expectedSourceSha256": source_sha256,
+                               "experimental": experimental}).encode("utf-8")
             request = urllib.request.Request(self.apk_builder_url + "/build", data=body,
                                              headers={"Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(request, timeout=3700) as response:
                 result = json.loads(response.read().decode("utf-8"))
-            if not result.get("success") or result.get("modelVersion") != version:
+            if (not result.get("success") or result.get("modelVersion") != version
+                    or result.get("androidSourceSha256") != source_sha256
+                    or result.get("experimental") is not experimental):
                 raise RuntimeError(result.get("error") or "The APK builder returned an invalid result.")
             relative = str(result.get("apkPath", ""))
             if not relative.startswith("builds/") or not relative.lower().endswith(".apk"):
@@ -871,11 +1364,59 @@ class LocalModelConsole:
             if checksum != result.get("sha256"):
                 raise RuntimeError("The APK builder output SHA-256 does not match its report.")
             result["verifiedSha256"] = checksum
-            result["apkPath"] = relative
+            release_dir = self._path(f"releases/{build_id}")
+            release_dir.mkdir(parents=True, exist_ok=True)
+            release_apk_path = release_dir / Path(relative).name
+            if not release_apk_path.exists():
+                shutil.copy2(path, release_apk_path)
+            if _file_sha256(release_apk_path) != checksum:
+                raise RuntimeError("The archived APK copy failed checksum verification.")
+            release_apk_relative = release_apk_path.relative_to(self.root).as_posix()
+            zip_path = release_dir / f"{release_apk_path.stem}.zip"
+            release_manifest = {
+                "releaseId": build_id, "appVersion": result.get("apkVersion"), "versionCode": result.get("versionCode"),
+                "packageName": result.get("applicationId"), "modelVersion": version,
+                "modelArchitecture": model_row.get("manifest", {}).get("architecture"),
+                "modelArtifactSha256": self.db.console_models.find_one({"version": version}, {"_id": False}).get("manifest", {}).get("artifactSha256"),
+                "modelApprovalStatus": approval_status,
+                "releaseStatus": "EXPERIMENTAL" if experimental else "STANDARD",
+                "experimental": experimental,
+                "apkPath": release_apk_path.name, "apkSha256": checksum,
+                "signerSha256": result.get("signerSha256"), "androidSourceFingerprint": result.get("androidSourceSha256"),
+                "createdAt": self._now().isoformat(),
+            }
+            manifest_bytes = json.dumps(release_manifest, indent=2).encode("utf-8")
+            manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
+            sums = f"{checksum}  {release_apk_path.name}\n{manifest_sha256}  release-manifest.json\n"
+            with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.write(release_apk_path, release_apk_path.name)
+                archive.writestr("release-manifest.json", manifest_bytes)
+                archive.writestr("SHA256SUMS.txt", sums)
+            result["apkPath"] = release_apk_relative
+            result["zipPath"] = zip_path.relative_to(self.root).as_posix()
+            result["zipSha256"] = _file_sha256(zip_path)
+            result["zipSize"] = zip_path.stat().st_size
             self.db.console_builds.update_one({"id": build_id}, {"$set": {
                 "status": "COMPLETE", "finishedAt": self._now(), "result": result,
                 "logs": [*result.get("logs", [])[-MAX_LOG_ENTRIES:]],
             }})
+            build_record = self.db.console_builds.find_one({"id": build_id}, {"_id": False}) or {}
+            self.db.console_releases.update_one({"id": build_id}, {"$set": {
+                "id": build_id, "releaseType": "MODEL", "status": "READY", "appVersion": result.get("apkVersion"),
+                "versionCode": result.get("versionCode"), "packageName": result.get("applicationId"),
+                "modelVersion": version, "modelArtifactSha256": release_manifest["modelArtifactSha256"],
+                "modelApprovalStatus": approval_status,
+                "releaseStatus": "EXPERIMENTAL" if experimental else "STANDARD",
+                "experimental": experimental,
+                "modelArchitecture": release_manifest["modelArchitecture"],
+                "apkPath": release_apk_relative, "apkSha256": checksum, "apkSize": release_apk_path.stat().st_size,
+                "zipPath": result["zipPath"], "zipSha256": result["zipSha256"], "zipSize": result["zipSize"],
+                "signerSha256": result.get("signerSha256"), "androidSourceFingerprint": result.get("androidSourceSha256"),
+                "buildSettingsSha256": build_record.get("buildSettingsSha256"),
+                "buildConfigFingerprint": build_record.get("cacheKey"),
+                "buildConfigFingerprintScope": "Deterministic APK cache key including model artifact, Android source, app version, versionCode, and release build settings.",
+                "createdAt": self._now(),
+            }}, upsert=True)
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:800]
             try:
@@ -914,12 +1455,31 @@ class LocalModelConsole:
         if row is None:
             raise ApiError(404, "CONSOLE_BUILD_NOT_FOUND", "Completed APK build not found.")
         relative = row.get("result", {}).get("apkPath")
-        if not isinstance(relative, str) or not relative.startswith("builds/") or not relative.endswith(".apk"):
+        if not isinstance(relative, str) or not relative.startswith(("builds/", "releases/")) or not relative.endswith(".apk"):
             raise ApiError(409, "CONSOLE_BUILD_ARTIFACT_INVALID", "The stored APK build path is invalid.")
         path = self._path(relative)
         if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != row.get("result", {}).get("verifiedSha256"):
             raise ApiError(409, "CONSOLE_BUILD_ARTIFACT_CHECKSUM", "The APK is missing or its SHA-256 changed.")
+        if row.get("result", {}).get("modelVersion") != row.get("modelVersion"):
+            raise ApiError(409, "CONSOLE_BUILD_MODEL_MISMATCH", "The APK build does not match the selected model version.")
         return path, "application/vnd.android.package-archive"
+
+    def list_releases(self) -> dict[str, Any]:
+        rows = self.db.console_releases.find({}, {"_id": False}).sort("createdAt", DESCENDING)
+        return {"items": list(rows)}
+
+    def release_file(self, release_id: str, archive: bool = False) -> tuple[Path, str]:
+        row = self.db.console_releases.find_one({"id": release_id, "status": "READY"}, {"_id": False})
+        if row is None:
+            raise ApiError(404, "CONSOLE_RELEASE_NOT_FOUND", "Ready APK release not found.")
+        relative = row.get("zipPath" if archive else "apkPath")
+        expected = row.get("zipSha256" if archive else "apkSha256")
+        if not isinstance(relative, str) or not relative.startswith("releases/"):
+            raise ApiError(409, "CONSOLE_RELEASE_ARTIFACT_INVALID", "The stored release path is invalid.")
+        path = self._path(relative)
+        if not path.is_file() or not isinstance(expected, str) or _file_sha256(path) != expected:
+            raise ApiError(409, "CONSOLE_RELEASE_CHECKSUM", "The stored release file is missing or failed checksum verification.")
+        return path, "application/zip" if archive else "application/vnd.android.package-archive"
 
     def status(self) -> dict[str, Any]:
         counts = {name: {kind: 0 for kind in SPLITS} for name in CLASS_NAMES}

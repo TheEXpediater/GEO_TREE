@@ -1,0 +1,208 @@
+zip_entry,canonical_label,split,group_id,source_part,in_old_dataset
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7287.HEIC,Healthy,test,gd783f9f7d7c7,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7288.HEIC,Healthy,test,gf33d06d83f1f,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7289.HEIC,Healthy,train_val,g1e3a0982fef6,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7290.HEIC,Healthy,train_val,g44e90a0ada0a,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7291.HEIC,Healthy,test,gde3701946433,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7292.HEIC,Healthy,train_val,g7bc1a7ff4f39,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7293.HEIC,Healthy,train_val,g4f736ec01f9c,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7294.HEIC,Healthy,train_val,g4f736ec01f9c,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7295.HEIC,Healthy,train_val,g4f736ec01f9c,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7296.HEIC,Healthy,train_val,g4f736ec01f9c,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7297.HEIC,Healthy,train_val,g1e3a0982fef6,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7298.HEIC,Healthy,train_val,g1e3a0982fef6,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7299.HEIC,Healthy,train_val,gbc19abac9ee4,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Healthy/IMG_7300.HEIC,Healthy,train_val,gbc19abac9ee4,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7228.HEIC,Powdery Mildew,train_val,gdbc781eb2b53,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7229.HEIC,Powdery Mildew,train_val,gdbc781eb2b53,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7230.HEIC,Powdery Mildew,train_val,g8bfd5dd7ca8f,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7231.HEIC,Powdery Mildew,train_val,g8bfd5dd7ca8f,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7232.HEIC,Powdery Mildew,test,gc5a736782992,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7233.HEIC,Powdery Mildew,test,gc5a736782992,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7234.HEIC,Powdery Mildew,test,g452a5f1a74c4,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7235.HEIC,Powdery Mildew,train_val,g08e8909380ce,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7236.HEIC,Powdery Mildew,train_val,g31baba3ceccb,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7237.HEIC,Powdery Mildew,train_val,g8bfd5dd7ca8f,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7238.HEIC,Powdery Mildew,train_val,g8675745abd25,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7239.HEIC,Powdery Mildew,train_val,g8675745abd25,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7240.HEIC,Powdery Mildew,train_val,g08e8909380ce,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7241.HEIC,Powdery Mildew,train_val,g08e8909380ce,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7242.HEIC,Powdery Mildew,train_val,g8bfd5dd7ca8f,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7243.HEIC,Powdery Mildew,train_val,g8bfd5dd7ca8f,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7244.HEIC,Powdery Mildew,train_val,g8bfd5dd7ca8f,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7245.HEIC,Powdery Mildew,train_val,g8bfd5dd7ca8f,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7246.HEIC,Powdery Mildew,test,gd671d220987a,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7247.HEIC,Powdery Mildew,train_val,gdbc781eb2b53,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7248.HEIC,Powdery Mildew,train_val,gdbc781eb2b53,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7249.HEIC,Powdery Mildew,train_val,gdbc781eb2b53,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7251.HEIC,Powdery Mildew,train_val,g08e8909380ce,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7252.HEIC,Powdery Mildew,train_val,g08e8909380ce,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7253.HEIC,Powdery Mildew,train_val,g08e8909380ce,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7254.HEIC,Powdery Mildew,train_val,gb49362f21017,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7255.HEIC,Powdery Mildew,train_val,gb49362f21017,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7256.HEIC,Powdery Mildew,train_val,gb49362f21017,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7259.HEIC,Powdery Mildew,excluded,,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7260.HEIC,Powdery Mildew,train_val,gb49362f21017,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7261.HEIC,Powdery Mildew,test,ge27991d4605a,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7262.HEIC,Powdery Mildew,test,ge27991d4605a,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7263.HEIC,Powdery Mildew,test,ge27991d4605a,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7264.HEIC,Powdery Mildew,test,ge27991d4605a,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7265.HEIC,Powdery Mildew,train_val,gdee827f4b219,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7266.HEIC,Powdery Mildew,train_val,gdee827f4b219,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7267.HEIC,Powdery Mildew,train_val,gf959dd446ed9,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Mold/IMG_7278.HEIC,Powdery Mildew,train_val,gb4f8ddc9608e,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7259.HEIC,Spotting,excluded,,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7268.HEIC,Spotting,train_val,g3b88075d12da,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7269.HEIC,Spotting,test,g19899058985d,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7270.HEIC,Spotting,test,g19899058985d,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7271.HEIC,Spotting,train_val,g3b88075d12da,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7272.HEIC,Spotting,train_val,geff50ac83b27,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7273.HEIC,Spotting,train_val,geff50ac83b27,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7274.HEIC,Spotting,test,g8e4f5599c1cc,Annah,no
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7275.HEIC,Spotting,train_val,g3b88075d12da,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7276.HEIC,Spotting,train_val,g506b57ea17a7,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7279.HEIC,Spotting,train_val,g4b8d4c12dc75,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7280.HEIC,Spotting,train_val,g893a561c6fbe,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7281.HEIC,Spotting,train_val,g06ab260e71fb,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7282.HEIC,Spotting,train_val,g06ab260e71fb,Annah,yes
+Annah -20261020T071444Z-1-001/Annah/Spotting/IMG_7283.HEIC,Spotting,train_val,gcde34575a5b3,Annah,yes
+Kyla-20261020T071448Z-1-001/Kyla/Healthy/512b27e2-50a3-46ea-b41c-d424b31a8be9.jpg,Healthy,train_val,ga6372f355475,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Healthy/572160ac-cdf6-4cae-a581-87ec1bb1c1ae.jpg,Healthy,train_val,gaf367abc3d2e,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Healthy/85d72fcc-62f0-49d8-a124-c8127d0a8091.jpg,Healthy,test,g9e9f3d6307ea,Kyla,no
+Kyla-20261020T071448Z-1-001/Kyla/Healthy/950910b5-e37a-4fce-ad68-d8c4bed230c0.jpg,Healthy,train_val,gaf367abc3d2e,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Healthy/a227c4c4-cd57-45c5-b46b-38f2a52b3af0.jpg,Healthy,train_val,ge264c6be5f03,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Healthy/bdb03c62-ac3e-4dae-b33f-ab2e217d9efc.jpg,Healthy,train_val,g4210f292b018,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/0bf372bd-9a7d-41d9-82e0-5ad615ff1c5a.jpg,Powdery Mildew,test,g5e09742c68d4,Kyla,no
+Kyla-20261020T071448Z-1-001/Kyla/Mold/347c2bf2-0d43-4f11-b4de-fd83f1a0991e.jpg,Powdery Mildew,train_val,g189334518411,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/4e09d08a-09bb-4375-af3f-4dd097d9d7c4.jpg,Powdery Mildew,train_val,g4913ece92cbd,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/5d8c77ac-21c0-4978-962d-cc2958dd3805.jpg,Powdery Mildew,train_val,g08c49ba11d58,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/637ca920-fb61-4503-89bd-33d96f9617b1.jpg,Powdery Mildew,train_val,gcce45d609e51,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/67738fb0-52db-441a-8870-067ee0cfa3d9.jpg,Powdery Mildew,train_val,g6f55e882c487,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/697bda71-8b7d-4c4d-a4df-5a975c3f1f07.jpg,Powdery Mildew,train_val,ga11f741226fe,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/7871689b-eb1b-413d-8f7f-3b762367629a.jpg,Powdery Mildew,train_val,g1fd6e8099f47,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/83e1e942-7172-4ae7-bb97-b02fa102d233.jpg,Powdery Mildew,train_val,g34031dd5dde7,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/91cacda0-2a42-4358-9a52-337cd4a9a365.jpg,Powdery Mildew,train_val,g1fd6e8099f47,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/a9da3354-e43d-4688-97a7-72ce0e9468a2.jpg,Powdery Mildew,train_val,g1d2b54397181,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Mold/fd77c687-8dac-41a3-91d3-da3e75239a2d.jpg,Powdery Mildew,test,g5c08468a209c,Kyla,no
+Kyla-20261020T071448Z-1-001/Kyla/Mold/ff76252b-4ff3-489d-9e1e-ca1781e7d266.jpg,Powdery Mildew,test,gba07db2d730c,Kyla,no
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/02d6002c-1204-468a-bec7-94bdf17c620f.jpg,Spotting,train_val,g0468a494f06d,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/063aa29a-f68e-4d3e-a675-6f37237620fc.jpg,Spotting,train_val,g0a9b8c8eb861,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/18b0a745-0855-450d-b6c4-4b96d45f4ed5.jpg,Spotting,train_val,g9f9bccfae806,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/289e7f78-c280-4ee2-9df1-7002c336129c.jpg,Spotting,train_val,g0427f70824fc,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/2b3babc6-6af5-42ec-babc-8c8f5ff1e820.jpg,Spotting,train_val,g50d255748d32,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/5872aa0b-01c4-4862-932f-a7d1044d130a.jpg,Spotting,train_val,gc2d49a360dee,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/6ee785b0-8a78-4e53-910e-8ba35e2cb233.jpg,Spotting,train_val,gbc59648535ee,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/7e587b94-4dfb-4597-9267-882ee1bd7a17.jpg,Spotting,train_val,ge8d0d306a256,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/91b6dab0-384b-4bbb-94a8-7f42da219399.jpg,Spotting,test,g978a0a344817,Kyla,no
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/c8f6e859-7fc6-45d3-9d2f-7bbf674135a9.jpg,Spotting,train_val,g350df07a2c31,Kyla,yes
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/cc648d1f-bdb0-4a28-b45d-ba8459e38c21.jpg,Spotting,test,ga62cfe407b2e,Kyla,no
+Kyla-20261020T071448Z-1-001/Kyla/Spotting/d5f943d3-df8e-491e-a910-50e50ab9dc95.jpg,Spotting,train_val,g90f5b30b6ef2,Kyla,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/28aca748-f793-4e4c-bf7c-a5c4c1671a3a.jpg,Healthy,train_val,gefef63a36158,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/2f70c9bb-4e37-4be4-89ed-285823b86058.jpg,Healthy,train_val,gefef63a36158,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/3f55afa4-527e-4abc-8e25-dc8e58a0b219.jpg,Healthy,train_val,gefef63a36158,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/45660c06-fff5-4c77-b148-04f686a09e62.jpg,Healthy,test,g29e65753051e,part 1,no
+part 1-20261020T071448Z-1-001/part 1/Healthy/94d69f56-7195-4d0f-8b81-dab11bbabe9b.jpg,Healthy,train_val,g14d5571fef36,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/a680e74c-c9d1-42c5-b1b6-aa5c2a565829.jpg,Healthy,test,gb398bde7d3d3,part 1,no
+part 1-20261020T071448Z-1-001/part 1/Healthy/c081bb9e-554f-4f84-9708-69e486f89140.jpg,Healthy,train_val,gedc8868e9176,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/d0e43a1d-a48d-4344-b0ba-f4c12f95c272.jpg,Healthy,train_val,g1c23a9a48089,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/dcf9dfbd-dd48-4c9b-8686-e3544632f51a.jpg,Healthy,train_val,gefef63a36158,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/e35aaa9b-ff4f-4507-88fc-9f535fc2d6e7.jpg,Healthy,train_val,g14d5571fef36,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/e4a86f80-c9a9-4d35-8416-b36325396008.jpg,Healthy,train_val,g6b24842baee0,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/e8a80ad5-d363-41d9-ac3d-81911bf49f4c.jpg,Healthy,test,g99080d6302df,part 1,no
+part 1-20261020T071448Z-1-001/part 1/Healthy/f36078ba-4905-4949-b637-9e922c97cda6.jpg,Healthy,train_val,ge938348f9c7f,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Healthy/f40f74c1-332c-4c46-932a-24405e0ced6c.jpg,Healthy,train_val,g27391e0b7e25,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/025781b4-1fcb-4e84-81fd-898042a382b9.jpg,Powdery Mildew,train_val,g673faee393d0,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/143664de-9e49-476b-8042-9dc7428e1e0d.jpg,Powdery Mildew,train_val,gf5a6f5f0db0b,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/3a27f319-365b-4eb4-ae3d-b23c2ed0ad7c.jpg,Powdery Mildew,train_val,g49b7dbe8c6a8,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/4695e97c-7ace-4d02-a525-ea4a1f1be822.jpg,Powdery Mildew,train_val,gbeaecba9c627,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/65ed4a38-7e6e-4321-9cea-a0c3a16b6588.jpg,Powdery Mildew,train_val,g2b1e1d7e94fb,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/7b7cac39-9430-4700-8e60-e2450e57fde0.jpg,Powdery Mildew,train_val,g9c0b1de0a2a8,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/ae25ba7f-b6f3-4706-b937-d40b223cea24.jpg,Powdery Mildew,train_val,g74195fae4ef3,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/d5f3f881-9579-4ce4-bbb0-f6b5c2b1a7e3.jpg,Powdery Mildew,train_val,g4c88a9147844,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/d8f5675b-989b-4e81-b609-9ef821d1d2d2.jpg,Powdery Mildew,train_val,g44106516fe15,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Molds/dae9d0aa-9922-4239-a650-e323719f9671.jpg,Powdery Mildew,test,gb2664be7729a,part 1,no
+part 1-20261020T071448Z-1-001/part 1/Molds/eb4b247c-4287-4c2a-b1f2-ead0ec151590.jpg,Powdery Mildew,test,gf248bd92ba46,part 1,no
+part 1-20261020T071448Z-1-001/part 1/Molds/ef30e774-ca8f-4574-9364-3a5ac2cd7e61.jpg,Powdery Mildew,train_val,g288c51cb2365,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/1f70a580-948a-4086-b4e5-78bdffea729b.jpg,Spotting,train_val,gab61306287e3,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/208b1496-c850-4d0b-86d0-4135c64d2b93.jpg,Spotting,train_val,g16eab0e01bea,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/25c8f8be-50e6-48b5-aebc-2c6e784c43a6.jpg,Spotting,train_val,g17dcfb9040f2,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/333e4d2d-9039-422c-8558-5edf01a1f4d0.jpg,Spotting,train_val,g945109cc844f,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/414d691d-2403-491c-bd0a-28763a071a0a.jpg,Spotting,train_val,g7398cd8bd2f6,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/4313714a-f6cc-4010-9292-2226c5cfdfe2.jpg,Spotting,test,g3834bf60fe4a,part 1,no
+part 1-20261020T071448Z-1-001/part 1/Spot/6ef7e57b-949d-4f0f-9ed9-e1fe53aed2ca.jpg,Spotting,test,gaa27f04dc794,part 1,no
+part 1-20261020T071448Z-1-001/part 1/Spot/7717611d-e04c-4f3f-b507-468a3bda56aa.jpg,Spotting,train_val,gc6153b61e983,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/7977db50-8968-43ef-8c42-a652a67b134b.jpg,Spotting,train_val,g256e3e400804,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/a19e1b12-5265-4612-80fe-c16d733dae5f.jpg,Spotting,train_val,gd92fcdf9e7fa,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/b31d85d0-69f3-4c10-83f9-e80d9526f5c4.jpg,Spotting,train_val,gcec5f23dec00,part 1,yes
+part 1-20261020T071448Z-1-001/part 1/Spot/d4b6aab6-841f-4e61-abf8-d6c2da29a265.jpg,Spotting,test,g64c2c924d5ca,part 1,no
+part 1-20261020T071448Z-1-001/part 1/Spot/e89ad698-2d98-4e07-b1df-8233aa74b6aa.jpg,Spotting,train_val,gab61306287e3,part 1,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/03a5a6d1-11ec-4bdc-8bd2-622fb21efebd.jpg,Powdery Mildew,train_val,g5c5881b2b6bf,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/16acb660-9d88-4b0b-ab8c-53d8830b9b5b.jpg,Powdery Mildew,test,gc998b30219bd,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/27539cc3-54d2-45a0-9257-a40367dfe4c1.jpg,Powdery Mildew,train_val,g2ed4c23ed2db,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/2d47da00-203b-4a94-b04b-acb2b8589362.jpg,Powdery Mildew,test,g3108e0a8762a,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/2feff229-d85e-4aef-9a82-7f44aebe3051.jpg,Powdery Mildew,train_val,gdf2f7e8e4b6b,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/3118102c-5327-491d-88e5-66066940db43.jpg,Powdery Mildew,train_val,g1fecb36ba785,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/3d663181-4e01-4d32-b84d-34c248b25db0.jpg,Powdery Mildew,train_val,ga200995f691b,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/3db2ef71-c18a-4a39-9911-83378c1e1794.jpg,Powdery Mildew,train_val,g9fc260e069d9,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/3ec4ba3d-d2e6-431b-8ed0-fce75f77c751.jpg,Powdery Mildew,test,g7138f643ff48,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/458aa4a6-462a-4fb6-afca-8bbaab0e9699.jpg,Powdery Mildew,train_val,g7c2c431081c5,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/4a178126-e4ee-4d7d-a5aa-7596c6d55ef9.jpg,Powdery Mildew,train_val,gaa95080bf7fe,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/56ebf29b-4458-4932-9f6a-0b9e77e0e45d.jpg,Powdery Mildew,train_val,g492f115c8b5b,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/94485b5c-551c-4d69-8497-f779e4776932.jpg,Powdery Mildew,train_val,g8db7bf09f908,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/949a5edd-18a3-44ce-a8f1-5cc1f15e07d4.jpg,Powdery Mildew,train_val,gf29b7f625fb6,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/978d2fd5-aa24-4508-849f-d421700f1a1c.jpg,Powdery Mildew,test,gc998b30219bd,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/a2a106e0-06a6-42b6-9fd8-ca652e71a298.jpg,Powdery Mildew,train_val,g1fecb36ba785,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/a59832a7-52b8-4d67-b855-36fb55b1aeca.jpg,Powdery Mildew,test,gec6008bf7d63,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/edc9dd7b-5e9e-448e-9ecf-a0f916e1e665 (1).jpg,Powdery Mildew,excluded,,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/edc9dd7b-5e9e-448e-9ecf-a0f916e1e665.jpg,Powdery Mildew,train_val,gecbe16ccd886,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/f5e2375e-cb5b-4d1a-8c8a-f04f70e1e589.jpg,Powdery Mildew,train_val,g524d6afcbf09,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/f770280c-a1e8-4921-afc5-37330e1e2e01.jpg,Powdery Mildew,train_val,ga569580b6b44,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9541.HEIC,Powdery Mildew,train_val,g923c80d997b8,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9542.HEIC,Powdery Mildew,train_val,g923c80d997b8,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9549.HEIC,Powdery Mildew,train_val,gc3907d9b1867,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9550.HEIC,Powdery Mildew,train_val,gc28082f0c419,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9551.HEIC,Powdery Mildew,train_val,g104551648353,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9552.HEIC,Powdery Mildew,train_val,gcdda15e7e771,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9553.HEIC,Powdery Mildew,train_val,gd6ad41ceb974,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9554.HEIC,Powdery Mildew,train_val,g14a45f1e06d8,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9555.HEIC,Powdery Mildew,test,gf03f694ab78f,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9556.HEIC,Powdery Mildew,test,g16e877bf8b09,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9557.HEIC,Powdery Mildew,test,g5e797f35c93e,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9558.HEIC,Powdery Mildew,train_val,gce1620b7a05c,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9559.HEIC,Powdery Mildew,train_val,g9d6a10720b8e,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9560.HEIC,Powdery Mildew,test,g899f223a3aa9,part 2,no
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9561.HEIC,Powdery Mildew,train_val,g4b59e39d51e4,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9562.HEIC,Powdery Mildew,train_val,g44915ea6a1a5,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9563.HEIC,Powdery Mildew,train_val,g73cdee0d0e5a,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9564.HEIC,Powdery Mildew,train_val,g73cdee0d0e5a,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9565.HEIC,Powdery Mildew,train_val,g90721928fa67,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9566.HEIC,Powdery Mildew,train_val,g826ed61ade7f,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9567.HEIC,Powdery Mildew,train_val,g826ed61ade7f,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9568.HEIC,Powdery Mildew,train_val,g14a45f1e06d8,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9569.HEIC,Powdery Mildew,train_val,g0d98352dfab0,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9570.HEIC,Powdery Mildew,train_val,ga5325c2f1470,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9571.HEIC,Powdery Mildew,train_val,ga5325c2f1470,part 2,yes
+part 2-20261020T071449Z-1-001/part 2/powdery mildew/IMG_9572.HEIC,Powdery Mildew,train_val,g036bf8d6ee19,part 2,yes
+photo_6273723214366185250_y.jpg,Spotting,train_val,sbf0d1026da7a,spotting-white,no
+photo_6273723214366185251_y.jpg,Spotting,train_val,sbf0d1026da7a,spotting-white,no
+photo_6273723214366185252_y.jpg,Spotting,train_val,s4fb61f478f11,spotting-white,no
+photo_6273723214366185253_y.jpg,Spotting,train_val,s4fb61f478f11,spotting-white,no
+photo_6273723214366185254_y.jpg,Spotting,train_val,s831e7f4231ab,spotting-white,no
+photo_6273723214366185255_y.jpg,Spotting,train_val,s39ef6b3669e4,spotting-white,no
+photo_6273723214366185256_y.jpg,Spotting,train_val,sff0d32704f35,spotting-white,no
+photo_6273723214366185257_y.jpg,Spotting,train_val,s54fb1c571d15,spotting-white,no
+photo_6273723214366185258_y.jpg,Spotting,train_val,s077b892cad85,spotting-white,no
+photo_6273723214366185259_y.jpg,Spotting,train_val,sbc46ab7cf45d,spotting-white,no
+photo_6273723214366185260_y.jpg,Spotting,train_val,sff0d32704f35,spotting-white,no
+photo_6273723214366185261_y.jpg,Spotting,train_val,scad0f6a1930b,spotting-white,no
+photo_6273723214366185262_y.jpg,Spotting,train_val,sfafbc52bc910,spotting-white,no
+photo_6273723214366185263_y.jpg,Spotting,test,sb63a133240a2,spotting-blue,no
+photo_6273723214366185264_y.jpg,Spotting,test,s6f7bac16f9b6,spotting-blue,no
+photo_6273723214366185265_y.jpg,Spotting,test,s80d6c17d0c77,spotting-blue,no
+photo_6273723214366185266_y.jpg,Spotting,test,sa40cfa893e7e,spotting-blue,no
+photo_6273723214366185267_y.jpg,Spotting,test,sf25396d88369,spotting-blue,no
+photo_6273723214366185268_y.jpg,Spotting,test,sb40e3d03300a,spotting-blue,no
+photo_6273723214366185269_y.jpg,Spotting,test,s88542759645b,spotting-blue,no
+photo_6273723214366185270_y.jpg,Spotting,test,sf25396d88369,spotting-blue,no
+photo_6273723214366185271_y.jpg,Spotting,test,s92a90751947f,spotting-blue,no
+photo_6273723214366185272_y.jpg,Spotting,test,s9bcc128c4294,spotting-blue,no

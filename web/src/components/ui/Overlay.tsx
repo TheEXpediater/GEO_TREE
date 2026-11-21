@@ -7,6 +7,8 @@ import { cn } from "@/lib/cn";
 import { Button, IconButton } from "./Button";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let activeModalCount = 0;
+let bodyOverflowBeforeModal = "";
 
 /** Traps Tab inside the panel, closes on Escape, restores focus to the opener. */
 function useModalBehaviour(open: boolean, onClose: () => void, panel: React.RefObject<HTMLElement>, dismissible: boolean) {
@@ -18,7 +20,8 @@ function useModalBehaviour(open: boolean, onClose: () => void, panel: React.RefO
     const node = panel.current;
     const first = node?.querySelector<HTMLElement>("[data-autofocus]") ?? node?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? node)?.focus();
-    const previousOverflow = document.body.style.overflow;
+    if (activeModalCount === 0) bodyOverflowBeforeModal = document.body.style.overflow;
+    activeModalCount += 1;
     document.body.style.overflow = "hidden";
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape" && dismissible) {
@@ -40,8 +43,9 @@ function useModalBehaviour(open: boolean, onClose: () => void, panel: React.RefO
     document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("keydown", onKey, true);
-      document.body.style.overflow = previousOverflow;
-      opener?.focus?.();
+      activeModalCount = Math.max(0, activeModalCount - 1);
+      if (activeModalCount === 0) document.body.style.overflow = bodyOverflowBeforeModal;
+      opener?.focus?.({ preventScroll: true });
     };
   }, [open, panel, dismissible]);
 }

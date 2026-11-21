@@ -2,6 +2,21 @@
 
 Android field-management app for registering, geotagging, locating and navigating to tamarind trees, with DINOv2-based tamarind leaf condition assessment. It works offline first and syncs to a shared FastAPI/MongoDB backend.
 
+## Current Android release: 0.8.4 / model v10 (2026-11-04)
+
+- The local release APK is `geotree-0.8.4.apk` (versionCode 15). It bundles the active Web Admin classifier v10 from dataset version 226; training job `ea21a8c769fb48af81fdfe7ae40c6bf8` completed successfully. Training/validation counts are Healthy 40/16, Spotting 64/17, and Powdery Mildew 93/19.
+- On the independent locked set (47 images), v10 scored 40/47 (accuracy 0.851, balanced accuracy 0.816, macro-F1 0.831). The previous APK model v4 scored 41/47 (0.872, 0.834, 0.846) on the same set; v10 is not an improvement on this evaluation. The blue-paper Spotting session was 6/10 for v10 and 7/10 for v4. This result is an internal held-out estimate, not field validation.
+- The DINOv2 backbone is unchanged. The bundled head now compares versions explicitly: older downloaded heads cannot override the APK, the APK wins same-version conflicts, and a valid newer downloaded head may still be used.
+- Full release checks, test results, and rollback details are in the local-only report at `C:\GEO_TREE_RECOVERY\geotree-release-v10-2026-11-04\release_report.md`. Emulator/device inference was not run because no Android device was connected.
+
+## Spotting photos and model v4 (0.8.3, 2026-10-30)
+
+- **New Spotting photos.** `data-sets-spotting.zip` (local only, never committed; SHA-256 `5b9bdc95…`; 23 JPEGs, 960 × 1280, exported from Telegram: no EXIF, no class folders) was **added** to the existing Spotting class; Healthy and Powdery Mildew are unchanged. The Spotting label is the owner's for the whole archive (archive name and request), not a folder label and not botanically verified. It holds two capture sessions: 13 photos on a white wall (imported, 10 leaf groups) and 10 on blue paper (a locked test session that never entered training).
+- **Why.** Model v3 called all 10 held-out blue-paper Spotting photos Powdery Mildew, most at 0.96–0.99 confidence: in the old data, leaves photographed on paper were mostly Powdery Mildew (a background shortcut).
+- **Model v4** (same frozen DINOv2 ViT-S/14 + logistic-regression head; 157 training images: Healthy 27, Spotting 44, Powdery Mildew 86) on 47 locked test images (the 37 of the v3 split + the 10 held-out Spotting photos): 41/47 (v3: 34/47); Spotting precision / recall / F1 0.882 / 0.833 / 0.857 (v3: 0.800 / 0.444 / 0.571); the 37 old test images are unchanged at 34/37 with identical per-class results. An internal estimate, not field validation: leave-one-source-out shows that Powdery Mildew on paper from an unseen session is now often called Spotting (section 11, "Adding classifier images").
+- **APK 0.8.3** (versionCode 14) bundles model v4 (head `ead7f5e0…`, backbone unchanged `58f899dc…`) and still classifies fully offline. It is signed with the same certificate (`071b9904…`), so it installs over 0.8.2 and keeps local data; earlier assessments keep their v3 results.
+- **Tool.** `backend/scripts/add_classifier_images.py` adds manifest images to existing classes: the additive counterpart of `replace_classifier_dataset.py`.
+
 ## Render + Atlas production and web Mobile Settings (2026-10-24)
 
 - **Hosting:** production stays on the Render API `https://geo-tree.onrender.com` with MongoDB Atlas (section 12). The Hostinger VPS expired (unreachable on 2026-10-24) and is not used. Release builds default to Render; Gradle refuses local, non-HTTPS and retired Hostinger hosts for a release.
@@ -727,6 +742,41 @@ Accuracy 0.919 (34/37), balanced accuracy 0.890, macro precision 0.878, macro-F1
 - **Leave-one-source-out** (fit on three folders, test on the fourth; not used to choose the model): Annah 0.708 (balanced 0.562), Kyla 0.613 (0.679), part 1 0.487 (0.504), part 2 0.565 (Powdery Mildew recall 26/46). With `part 1` held out, the only paper-background training photos were Powdery Mildew and most paper-background Healthy/Spotting leaves were called Powdery Mildew: the model partly relies on background/session cues. The deployed model is trained on all sources (both backgrounds in every class), but its accuracy on a new photographer, day or background is likely far below 0.92.
 - **Label quality.** `Mold` photos (hand-held, green leaves, pale undersides with small dark specks) were mapped to Powdery Mildew as instructed; the white powdery patches are clearly visible only in some `powdery mildew` (paper) photos. This mapping is not botanically verified. `IMG_7259` (identical file in Mold and Spotting) stays excluded until its true label is known; `Molds` and `Spot` were treated as spelling variants of Mold and Spotting.
 - **Parity.** Evaluation features are bit-identical to the server's cached training features (144/144). ONNX vs PyTorch on all 144 training images: min cosine 0.99999976, same class 144/144. Phone vs server on all 184 ZIP photos (emulator, release model v3): same class 184/184, identical decoded pixels and input tensors 184/184, max probability difference 3.4e-6; median 0.69 s per 12 MP photo.
+
+### Adding classifier images (done 2026-10-30 with `data-sets-spotting.zip`)
+
+For extra photos of existing classes. Nothing is removed or relabelled; trees, accounts, leaf assessments and their photos are untouched. Procedure (local Docker running, backend container stopped):
+
+1. **Back up** as for a replacement (dump, AI volume tar, `assets/leaf_model/`) and verify the backups.
+2. **Audit and stage** with the backend's own `validate_archive` (unsafe paths, symlinks, encryption, size and ratio limits, full decode). An archive without class folders is reported as `unknown_label`; a label for the whole archive is applied only when the owner states it. Compute features with the server extractor and group same-label photos at DINOv2 cosine ≥ 0.97.
+3. **Split by capture session** when there is one (no EXIF here: Telegram export ids are contiguous per setup and the backgrounds differ). A whole session goes to the locked test set, so no leaf, burst or session straddles training and test; inside the training part, leaf groups become `split_group`.
+4. **Decide before importing.** A completed training job activates its model, so the candidate is first fitted read-only with the service's own split and `fit_head` (this reproduced v3 exactly), scored against the active model on the identical locked test images, and imported only if criteria written down beforehand pass.
+5. **Import and train** (only `train_val` rows; existing classes only; exact duplicates of dataset images are skipped and reported, never relabelled; afterwards every existing record is checked unchanged and no test image may be in the dataset; `--retrain` runs one coalesced job in the script's process):
+   ```powershell
+   docker run --rm --network geo_tree_default -e MONGO_URI=mongodb://mongodb:27017 -e AI_DATA_DIR=/app/ai_data -e PYTHONPATH=/src `
+     -v geo_tree_ai_data:/app/ai_data -v "${PWD}\backend:/src:ro" -v "<staging>:/stage:ro" -v "<manifests>:/m:ro" `
+     geo_tree-backend:latest python /src/scripts/add_classifier_images.py --manifest /m/import.csv --root /stage --confirm --retrain
+   ```
+   Without `--confirm` it is a dry run. Manifest columns: `file`, `zip_entry`, `canonical_label`, `split`, `sha256`, `group_id`, `source_part`, `original_label` (optional `archive`, `archive_sha256`).
+6. **Evaluate, export and check parity** as in steps 6–7 of "Replacing the classifier dataset".
+
+**Results for model v4** (C = 1, seed 42; 157 training images: Healthy 27, Spotting 44, Powdery Mildew 86; service validation split 125/32, accuracy 0.969, macro-F1 0.971; 13 new features computed, 144 reused):
+
+| Locked test set (47 images, 40 groups) | Healthy | Spotting | Powdery Mildew |
+|---|---|---|---|
+| Expected Healthy (7) | 5 | 2 | 0 |
+| Expected Spotting (18) | 0 | 15 | 3 |
+| Expected Powdery Mildew (22) | 1 | 0 | 21 |
+| Precision / recall / F1 | 0.833 / 0.714 / 0.769 | 0.882 / 0.833 / 0.857 | 0.875 / 0.955 / 0.913 |
+
+Accuracy 0.872 (41/47), balanced accuracy 0.834, macro-F1 0.846. Model v3 on the same 47 images: 0.723, 0.704 and 0.711, with all 10 held-out Spotting photos predicted Powdery Mildew (Spotting row 0 / 8 / 10). 4 predictions fell below the 0.6 threshold (v3: 3); accuracy of the other 43: 0.930.
+
+- **Held-out Spotting session (blue paper, 10 photos):** v4 7/10, v3 0/10. The 3 misses are still called Powdery Mildew, at 0.55–0.78.
+- **Old 37 test images:** 34/37 for both models with the same three errors (two hand-held Healthy called Spotting, one Powdery Mildew called Healthy): no Healthy or Powdery Mildew regression measured, and Spotting false positives stay at 2.
+- **Leave-one-source-out** (not deployed): Annah 0.708 (unchanged; Spotting recall 0.43 → 0.93, Powdery Mildew 0.97 → 0.76), Kyla 0.710 (was 0.613), part 1 0.718 (was 0.487), white session 0.54, blue session 0.70, but **part 2 0.174** (was 0.565): with no Powdery Mildew on paper in training, mildew photographed on paper is now called Spotting. The deployed v4 has both diseases on paper in training, but a new session of mildew on paper may still be read as Spotting. Collect each class on each background (paper, hand-held over soil, white wall) from new days and trees.
+- **Session swap** (trained on the blue session instead; not deployed): white session 10/13 (v3 0/13), old test 34/37.
+- **Parity.** Imported features equal the evaluation features exactly; the service artifact `model_v4.npz` (`7be23f8e…`) is byte-identical to the candidate fitted beforehand. Export: ONNX vs PyTorch on all 157 training images, min cosine 0.99999976, same class 157/157, max probability difference 2.9e-6; the ONNX file is byte-identical to the previous one. Phone vs server on 60 photos (47 locked test + 13 new; emulator): same class 60/60, identical decoded pixels and input tensors 60/60, max probability difference 3.7e-6.
+- Manifests, reports and backups: `C:\GEO_TREE_RECOVERY\spotting-retrain-2026-10-30\` (outside the repository).
 
 ### AI on GPU (optional, not configured)
 

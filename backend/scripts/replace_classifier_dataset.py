@@ -124,6 +124,9 @@ def replace_dataset(service: AiService, rows: list[dict[str, str]], root: Path, 
     if rejected:
         raise ReplacementError(f"{len(rejected)} image(s) were rejected: {rejected[:5]}")
 
+    # Dataset replacement is an explicit offline pipeline operation, so retain its guarantee that
+    # imported training rows have usable cached features before the operator reviews the report.
+    service._ensure_embeddings(classifier_repository.all_active_images(db))  # noqa: SLF001
     report = verify(service, to_import, classes)
     report.update(renamedClasses=renamed, removedOldImages=len(old_images), imported=imported)
     audit.record(db, None, "dataset.replaced", f"Classifier training dataset replaced ({sum(imported.values())} images)",

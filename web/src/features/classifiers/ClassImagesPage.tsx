@@ -1,5 +1,5 @@
-import { ArrowLeft, CheckSquare, ImagePlus, Images, Square, Trash2, UploadCloud, X } from "lucide-react";
-import { useRef, useState, type DragEvent } from "react";
+import { ArrowLeft, CheckSquare, ChevronLeft, ChevronRight, ImagePlus, Images, Square, Trash2, UploadCloud, X } from "lucide-react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { useClassImages, useDeleteClassImage, useUploadClassImages } from "@/api/hooks";
@@ -42,6 +42,26 @@ export function ClassImagesPage() {
   const base = `/api/v1/admin/classifiers/${classId}/images`;
   const items = images.data?.items ?? [];
   const className = images.data?.className ?? "";
+  const previewIndex = preview ? items.findIndex((image) => image.id === preview.id) : -1;
+  const canGoPrevious = previewIndex > 0;
+  const canGoNext = previewIndex >= 0 && previewIndex < items.length - 1;
+
+  useEffect(() => {
+    if (!preview) return;
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, [contenteditable='true']"))) return;
+      if (event.key === "ArrowLeft" && canGoPrevious) {
+        event.preventDefault();
+        setPreview(items[previewIndex - 1]);
+      } else if (event.key === "ArrowRight" && canGoNext) {
+        event.preventDefault();
+        setPreview(items[previewIndex + 1]);
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [preview, previewIndex, canGoPrevious, canGoNext, items]);
 
   async function send(files: File[]) {
     if (files.length === 0) return;
@@ -65,7 +85,7 @@ export function ClassImagesPage() {
       setState({ ...next, progress: Math.min(1, (start + batch.length) / files.length) });
     }
     setState({ ...next, progress: 1, done: true });
-    if (next.uploaded > 0) toast.success(`${next.uploaded} image${next.uploaded === 1 ? "" : "s"} added to ${className}`, "A model rebuild is queued automatically.");
+    if (next.uploaded > 0) toast.success(`${next.uploaded} image${next.uploaded === 1 ? "" : "s"} added to ${className}`, "Training was not started.");
     if (input.current) input.current.value = "";
   }
 
@@ -135,6 +155,8 @@ export function ClassImagesPage() {
       />
       <input ref={input} type="file" multiple accept={ACCEPT} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => send(Array.from(e.target.files ?? []))} />
 
+      <Notice tone="sky">Uploads validate and register images only. Start training explicitly from Models &amp; Training.</Notice>
+
       {state ? (
         <Card className="space-y-3 p-4" aria-live="polite">
           <div className="flex items-center justify-between gap-3 text-sm">
@@ -144,7 +166,7 @@ export function ClassImagesPage() {
           <ProgressBar value={state.progress} label="Upload progress" />
           {state.done ? (
             <p className="text-[13px] text-ink-muted">
-              {state.uploaded} added · {state.rejected.length} rejected. Features are computed once per new image and the classifier head is rebuilt automatically.
+              {state.uploaded} added · {state.rejected.length} rejected. Training was not started.
             </p>
           ) : null}
           {state.failure ? <Notice tone="red" title="Upload failed">{state.failure}</Notice> : null}
@@ -226,7 +248,15 @@ export function ClassImagesPage() {
       >
         {preview ? (
           <div className="space-y-4">
-            <AuthImage src={`${base}/${preview.id}/file`} alt={preview.originalFilename} fit="contain" className="max-h-[60vh] w-full rounded-lg bg-sand" />
+            <div className="relative">
+              <AuthImage src={`${base}/${preview.id}/file`} alt={preview.originalFilename} fit="contain" className="max-h-[60vh] w-full rounded-lg bg-sand" />
+              <button type="button" aria-label="Previous image" disabled={!canGoPrevious} onClick={() => canGoPrevious && setPreview(items[previewIndex - 1])} className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-card enabled:hover:bg-surface disabled:opacity-40">
+                <ChevronLeft className="h-5 w-5" aria-hidden />
+              </button>
+              <button type="button" aria-label="Next image" disabled={!canGoNext} onClick={() => canGoNext && setPreview(items[previewIndex + 1])} className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-surface/90 text-ink shadow-card enabled:hover:bg-surface disabled:opacity-40">
+                <ChevronRight className="h-5 w-5" aria-hidden />
+              </button>
+            </div>
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <DataItem label="Uploaded">{formatDateTime(preview.createdAt)}</DataItem>
               <DataItem label="Size" mono>{formatBytes(preview.fileSize)}</DataItem>
@@ -245,7 +275,7 @@ export function ClassImagesPage() {
         confirmLabel="Delete"
         onConfirm={() => confirm && deleteImages(confirm)}
       >
-        <p>The image{confirm && confirm.length > 1 ? "s" : ""} and cached DINOv2 feature{confirm && confirm.length > 1 ? "s are" : " is"} removed from the training dataset. The classifier is rebuilt automatically; the current model stays active until then.</p>
+        <p>The image{confirm && confirm.length > 1 ? "s" : ""} and cached DINOv2 feature{confirm && confirm.length > 1 ? "s are" : " is"} removed from the training dataset. No training run will start.</p>
       </ConfirmDialog>
     </div>
   );

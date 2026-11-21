@@ -267,12 +267,27 @@ export function useModelStatus(poll = false) {
   });
 }
 
-export function useModelVersions() {
-  return useQuery({ queryKey: ["model-versions"], queryFn: ({ signal }) => request<{ items: ModelView[] }>(`${ADMIN}/ai/models`, { signal }), retry: false });
+export function useModelVersions(query: { page: number; pageSize: number } = { page: 1, pageSize: 25 }) {
+  return useQuery({ queryKey: ["model-versions", query], queryFn: ({ signal }) => request<Page<ModelView>>(`${ADMIN}/ai/models`, { query, signal }), retry: false, placeholderData: keepPreviousData });
 }
 
-export function useJobs() {
-  return useQuery({ queryKey: ["jobs"], queryFn: ({ signal }) => request<{ items: JobView[] }>(`${ADMIN}/ai/jobs`, { signal }), retry: false });
+export function useAllModelVersions() {
+  return useQuery({
+    queryKey: ["all-model-versions"],
+    queryFn: async ({ signal }) => {
+      const pageSize = 100;
+      const first = await request<Page<ModelView>>(`${ADMIN}/ai/models`, { query: { page: 1, pageSize }, signal });
+      const pages = await Promise.all(Array.from({ length: Math.max(0, Math.ceil(first.total / pageSize) - 1) }, (_, index) =>
+        request<Page<ModelView>>(`${ADMIN}/ai/models`, { query: { page: index + 2, pageSize }, signal }),
+      ));
+      return { items: [...first.items, ...pages.flatMap((page) => page.items)], total: first.total };
+    },
+    retry: false,
+  });
+}
+
+export function useJobs(query: { page: number; pageSize: number } = { page: 1, pageSize: 25 }) {
+  return useQuery({ queryKey: ["jobs", query], queryFn: ({ signal }) => request<Page<JobView>>(`${ADMIN}/ai/jobs`, { query, signal }), retry: false, placeholderData: keepPreviousData });
 }
 
 export function useRetrain() {
@@ -340,6 +355,88 @@ export function useDatasetProfile() {
     queryFn: ({ signal }) => request<DatasetProfile>(`${MOBILE}/dataset`, { signal }),
     // Poll only while an uploaded archive is still being validated.
     refetchInterval: (query) => (query.state.data?.archives.some((a) => a.status === "VALIDATING") ? 2_000 : false),
+  });
+}
+
+export interface LocalModelVersion {
+  version: number;
+  status: string;
+  approved: boolean;
+  eligibleForApk: boolean;
+  artifactAvailable?: boolean;
+  androidCompatibility?: string;
+  releaseEligibility?: string;
+  isBundledBaseline?: boolean;
+  createdAt: string;
+  manifest: { modelDisplayName?: string; architecture?: string; classOrder?: string[]; artifactSha256?: string; evaluation?: Record<string, unknown>; preprocessing?: Record<string, unknown> };
+  releaseAssessment?: { status: string; reason?: string; evaluation?: { samples?: number; accuracy?: number; balancedAccuracy?: number; macroF1?: number }; baseline?: { accuracy?: number; balancedAccuracy?: number; macroF1?: number } };
+}
+
+export interface LocalRelease {
+  id: string;
+  releaseType: string;
+  status: string;
+  appVersion: string;
+  versionCode: number;
+  packageName: string;
+  modelVersion: number;
+  modelApprovalStatus?: string;
+  modelArtifactSha256?: string;
+  apkPath: string;
+  apkSha256: string;
+  apkSize: number;
+  zipPath?: string;
+  zipSha256?: string;
+  zipSize?: number;
+  signerSha256?: string;
+  createdAt: string;
+}
+
+export interface LocalApkBuild {
+  id: string;
+  modelVersion: number;
+  status: "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED" | string;
+  createdAt: string;
+  cacheKey?: string;
+  error?: string | null;
+  result?: { apkPath?: string; apkVersion?: string; fileSize?: number; verifiedSha256?: string; modelVersion?: number; versionCode?: number };
+}
+
+export function useLocalModelVersions() {
+  return useQuery({ queryKey: ["local-model-versions"], queryFn: ({ signal }) => request<{ items: LocalModelVersion[]; bundledAndroidModel?: { version?: number } }>("/api/v1/local-model-console/models", { signal }), retry: false });
+}
+
+export function useLocalReleases() {
+  return useQuery({ queryKey: ["local-releases"], queryFn: ({ signal }) => request<{ items: LocalRelease[] }>("/api/v1/local-model-console/releases", { signal }), retry: false });
+}
+
+export function useLocalApkBuilds() {
+  return useQuery({
+    queryKey: ["local-apk-builds"],
+    queryFn: ({ signal }) => request<{ items: LocalApkBuild[] }>("/api/v1/local-model-console/apk-builds", { signal }),
+    retry: false,
+    refetchInterval: (query) => query.state.data?.items.some((build) => build.status === "QUEUED" || build.status === "RUNNING") ? 2_000 : false,
+  });
+}
+
+export function useLocalApkCache(version: number | null) {
+  return useQuery({
+    queryKey: ["local-apk-cache", version],
+    queryFn: ({ signal }) => request<{ status: "READY" | "MISS"; build: LocalApkBuild | null }>(`/api/v1/local-model-console/apk-builds/cache/${version}`, { signal }),
+    enabled: version !== null,
+    retry: false,
+  });
+}
+
+export function usePrepareLocalApk() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { modelVersion: number; outputFormat: "APK" | "ZIP" }) => request<LocalApkBuild>("/api/v1/local-model-console/apk-builds", { method: "POST", json: input }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["local-apk-builds"] });
+      client.invalidateQueries({ queryKey: ["local-apk-cache"] });
+      client.invalidateQueries({ queryKey: ["local-releases"] });
+    },
   });
 }
 

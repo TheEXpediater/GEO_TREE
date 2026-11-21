@@ -1,0 +1,116 @@
+{
+  "splitCounts": {
+    "train": 128,
+    "validation": 29
+  },
+  "classCounts": {
+    "train": {
+      "Healthy": 19,
+      "Powdery Mildew": 71,
+      "Spotting": 38
+    },
+    "validation": {
+      "Healthy": 8,
+      "Powdery Mildew": 15,
+      "Spotting": 6
+    }
+  },
+  "groupCounts": {
+    "train": 91,
+    "validation": 20
+  },
+  "groupDisjoint": true,
+  "seed": 42,
+  "folds": 5,
+  "cGrid": [
+    0.01,
+    0.1,
+    1.0,
+    10.0
+  ],
+  "cvMacroF1ByC": {
+    "0.01": [
+      0.876232,
+      0.60604,
+      0.804444,
+      0.784549,
+      0.698618
+    ],
+    "0.1": [
+      0.876232,
+      0.602422,
+      0.882099,
+      0.784549,
+      0.734127
+    ],
+    "1.0": [
+      0.803379,
+      0.604406,
+      0.898369,
+      0.791142,
+      0.70443
+    ],
+    "10.0": [
+      0.803379,
+      0.604406,
+      0.898369,
+      0.791142,
+      0.734127
+    ]
+  },
+  "meanCVMacroF1ByC": {
+    "0.01": 0.7539764769607733,
+    "0.1": 0.7758856128971072,
+    "1.0": 0.7603452529022334,
+    "10.0": 0.7662846657043914
+  },
+  "selectedC": 0.1,
+  "classWeight": "balanced (train counts 19/38/71; imbalance supports weighting)",
+  "trainingSecondsIncludingGroupedCVAndFit": 0.3763286000012158,
+  "validation": {
+    "samples": 29,
+    "accuracy": 0.9310344827586207,
+    "balancedAccuracy": 0.8888888888888888,
+    "macroF1": 0.9029728020240354,
+    "perClass": {
+      "Healthy": {
+        "precision": 0.8888888888888888,
+        "recall": 1.0,
+        "f1-score": 0.9411764705882353,
+        "support": 8.0
+      },
+      "Spotting": {
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1-score": 0.8,
+        "support": 6.0
+      },
+      "Powdery Mildew": {
+        "precision": 0.9375,
+        "recall": 1.0,
+        "f1-score": 0.967741935483871,
+        "support": 15.0
+      }
+    },
+    "confusionMatrix": [
+      [
+        8,
+        0,
+        0
+      ],
+      [
+        1,
+        4,
+        1
+      ],
+      [
+        0,
+        0,
+        15
+      ]
+    ],
+    "rowsExpectedColumnsPredicted": true
+  },
+  "classifier": "scikit-learn LogisticRegression multinomial with balanced class weights; max_iter=5000",
+  "testRowsAccessed": false
+}

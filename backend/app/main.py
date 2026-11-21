@@ -10,6 +10,7 @@ from pymongo.database import Database
 from app.config import Settings, load_settings, local_mongo_uri
 from app.database.mongo import create_client, ensure_indexes
 from app.errors import install_error_handlers
+from app.repositories import ai_repository
 from app.auth.rate_limit import LoginRateLimiter
 from app.routes import (
     admin_assessments,
@@ -68,6 +69,14 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         dataset_archive.fail_interrupted(db)
         app.state.db = db
         app.state.settings = settings
+        if settings.local_model_console_enabled and settings.ai.enabled and local_mongo_uri(settings.mongo_uri):
+            # Reserve one model version sequence across the legacy AI registry and local console
+            # before either training worker can claim its first new version.
+            console_db = db.client[settings.local_model_console_database]
+            highest_source = db.ai_models.find_one({}, {"model_version": True}, sort=[("model_version", -1)]) or {}
+            highest_console = console_db.console_models.find_one({}, {"version": True}, sort=[("version", -1)]) or {}
+            highest = max(int(highest_source.get("model_version", 0)), int(highest_console.get("version", 0)))
+            db.counters.update_one({"_id": ai_repository.MODEL_VERSION}, {"$max": {"value": highest}}, upsert=True)
         app.state.ai = _create_ai_service(db, settings, feature_extractor) if settings.ai.enabled else None
         app.state.local_model_console = None
         if settings.local_model_console_enabled and settings.ai.enabled:
@@ -82,9 +91,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                                             bundled_model_dir=settings.bundled_model_dir,
                                             max_image_bytes=settings.max_image_bytes,
                                             code_revision=settings.code_revision,
-                                            apk_builder_url=settings.apk_builder_url)
+                                            apk_builder_url=settings.apk_builder_url,
+                                            release_signer_sha256=settings.release_signer_sha256)
                 console.start()
                 app.state.local_model_console = console
+                if app.state.ai is not None:
+                    app.state.ai.model_registry_sync = console.sync_source_models
                 logger.info("Local model console enabled in Mongo database %s", settings.local_model_console_database)
             else:
                 logger.warning("Local model console disabled: MONGO_URI is not a loopback/Compose-local Mongo URI.")

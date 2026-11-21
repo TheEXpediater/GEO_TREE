@@ -64,7 +64,7 @@ export function LoginPage() {
             assessment over time.
           </p>
         </div>
-        <p className="relative text-xs text-cream/45">Map data © OpenStreetMap contributors · GEO Tree capstone project</p>
+        <p className="relative text-xs text-cream/45">Map data © OpenStreetMap contributors · Vane Admin Portal</p>
       </section>
 
       <section className="flex items-center justify-center px-4 py-12 sm:px-8">
@@ -73,7 +73,7 @@ export function LoginPage() {
             <Wordmark />
           </div>
           <h2 className="text-2xl font-semibold">Sign in</h2>
-          <p className="mt-1 text-sm text-ink-muted">Use your GEO Tree administrator account.</p>
+          <p className="mt-1 text-sm text-ink-muted">Sign in with your Vane administrator account.</p>
 
           {endedReason && !failure ? <Notice className="mt-6" tone="sky" icon={LockKeyhole}>{endedReason}</Notice> : null}
           {failure ? (

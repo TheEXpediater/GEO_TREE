@@ -1,0 +1,76 @@
+﻿{
+    "device":  "Google sdk_gphone16k_x86_64",
+    "modelVersion":  19,
+    "headSource":  "BUNDLED",
+    "classOrder":  [
+                       "Healthy",
+                       "Spotting",
+                       "Powdery Mildew"
+                   ],
+    "sessionLoadMs":  496,
+    "rows":  [
+                 {
+                     "image":  "01-Healthy-0422151ef5f84d188ce57d09f9363ff8.jpg",
+                     "expected":  "Healthy",
+                     "predicted":  "Healthy",
+                     "confidence":  0.994825,
+                     "correct":  true,
+                     "scores":  [
+                                    {
+                                        "class":  "Healthy",
+                                        "score":  0.994825
+                                    },
+                                    {
+                                        "class":  "Spotting",
+                                        "score":  9.3E-05
+                                    },
+                                    {
+                                        "class":  "Powdery Mildew",
+                                        "score":  0.005082
+                                    }
+                                ]
+                 },
+                 {
+                     "image":  "02-Spotting-0013975a3d404a07abcfe832dea158ec.jpg",
+                     "expected":  "Spotting",
+                     "predicted":  "Spotting",
+                     "confidence":  0.99915,
+                     "correct":  true,
+                     "scores":  [
+                                    {
+                                        "class":  "Healthy",
+                                        "score":  4E-05
+                                    },
+                                    {
+                                        "class":  "Spotting",
+                                        "score":  0.99915
+                                    },
+                                    {
+                                        "class":  "Powdery Mildew",
+                                        "score":  0.00081
+                                    }
+                                ]
+                 },
+                 {
+                     "image":  "03-Powdery_Mildew-02d0983dcc5248858458adb0262ad918.jpg",
+                     "expected":  "Powdery Mildew",
+                     "predicted":  "Powdery Mildew",
+                     "confidence":  0.999932,
+                     "correct":  true,
+                     "scores":  [
+                                    {
+                                        "class":  "Healthy",
+                                        "score":  5E-05
+                                    },
+                                    {
+                                        "class":  "Spotting",
+                                        "score":  1.8E-05
+                                    },
+                                    {
+                                        "class":  "Powdery Mildew",
+                                        "score":  0.999932
+                                    }
+                                ]
+                 }
+             ]
+}

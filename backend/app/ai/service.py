@@ -243,12 +243,11 @@ class AiService:
         )
         self._head_cache = None
         dataset_version = ai_repository.bump_dataset_version(self.db)
-        job = self._auto_train()
         return {
             "deletedImages": len(images),
             "modelInvalidated": invalidated > 0,
             "datasetVersion": dataset_version,
-            "job": self._job_view(job),
+            "job": None,
         }
 
     # Images ---------------------------------------------------------------------------------
@@ -300,17 +299,15 @@ class AiService:
             status = 409 if first["code"] == "DUPLICATE_IMAGE" else 415 if first["code"] == "UNSUPPORTED_IMAGE" else 422
             raise ApiError(status, first["code"], first["message"], {"rejected": rejected})
 
-        embedded = self._embed_new_images(accepted)
         dataset_version = ai_repository.bump_dataset_version(self.db)
-        job = self._auto_train()
         uploaded = [classifier_repository.find_image(self.db, class_id, doc["id"]) or doc for doc, _ in accepted]
-        logger.info("Class %s: %d image(s) added, %d feature(s) computed, %d rejected", document["name"], len(accepted), embedded, len(rejected))
+        logger.info("Class %s: %d image(s) stored, %d rejected", document["name"], len(accepted), len(rejected))
         return {
             "uploaded": [self._image_view(image) for image in uploaded],
             "rejected": rejected,
-            "embeddingsComputed": embedded,
+            "embeddingsComputed": 0,
             "datasetVersion": dataset_version,
-            "job": self._job_view(job),
+            "job": None,
         }
 
     def _duplicate(self, holder: dict[str, Any]) -> ApiError:
@@ -396,8 +393,7 @@ class AiService:
         classifier_repository.delete_image(self.db, image_id)
         self._delete_image_files(image)  # includes the cached embedding
         dataset_version = ai_repository.bump_dataset_version(self.db)
-        job = self._auto_train()
-        return {"deleted": image_id, "datasetVersion": dataset_version, "job": self._job_view(job)}
+        return {"deleted": image_id, "datasetVersion": dataset_version, "job": None}
 
     def _delete_image_files(self, image: dict[str, Any]) -> None:
         self.storage.delete(image.get("stored_path"))
@@ -419,11 +415,6 @@ class AiService:
         counts = classifier_repository.image_counts(self.db)
         items = [ClassCount(c["id"], c["name"], counts.get(c["id"], {}).get("total", 0)) for c in classes]
         return readiness(items, self.settings.min_images_per_class), classes
-
-    def _auto_train(self) -> dict[str, Any] | None:
-        """Called after every dataset change. Not ready → no job; the status explains why."""
-        ready, _ = self._readiness()
-        return self.request_training("AUTO") if ready.can_train else None
 
     def retrain(self) -> dict[str, Any]:
         ready, _ = self._readiness()
@@ -599,6 +590,12 @@ class AiService:
             raise
         self.storage.write_model_metadata(version, {k: v for k, v in document.items() if k != "_id"})
         ai_repository.activate_model(self.db, document["id"], self._clock())
+        registry_sync = getattr(self, "model_registry_sync", None)
+        if callable(registry_sync):
+            try:
+                registry_sync()
+            except Exception:  # noqa: BLE001 - a local registry mirror must not turn a successful run into a failed training job
+                logger.exception("Model v%s is active; local packaging registry sync will retry after backend restart.", version)
         return {
             "model_version": version,
             "embeddings_computed": computed,
@@ -776,18 +773,19 @@ class AiService:
             },
         }
 
-    def list_models(self, limit: int = 20) -> dict[str, Any]:
+    def list_models(self, limit: int = 20, page: int = 1) -> dict[str, Any]:
         """Model version history, newest first. Old versions stay listed after a newer one activates."""
         items = []
-        for model in ai_repository.list_models(self.db, limit):
+        for model in ai_repository.list_models(self.db, limit, (page - 1) * limit):
             view = self._model_view(model)
             view.update(active=bool(model.get("active")), status=model.get("status"),
                         invalidatedReason=model.get("invalidated_reason"))
             items.append(view)
-        return {"items": items}
+        return {"items": items, "page": page, "pageSize": limit, "total": self.db[ai_repository.AI_MODELS].count_documents({})}
 
-    def list_jobs(self, limit: int = 20) -> dict[str, Any]:
-        return {"items": [self._job_view(job) for job in ai_repository.list_jobs(self.db, limit)]}
+    def list_jobs(self, limit: int = 20, page: int = 1) -> dict[str, Any]:
+        return {"items": [self._job_view(job) for job in ai_repository.list_jobs(self.db, limit, skip=(page - 1) * limit)],
+                "page": page, "pageSize": limit, "total": self.db[ai_repository.AI_JOBS].count_documents({})}
 
     def job(self, job_id: str) -> dict[str, Any]:
         job = ai_repository.find_job(self.db, job_id)

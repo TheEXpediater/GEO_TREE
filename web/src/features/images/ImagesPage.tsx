@@ -23,8 +23,8 @@ function GridSkeleton() {
   );
 }
 
-function RegistrationPhotos({ page, onPage }: { page: number; onPage: (p: number) => void }) {
-  const trees = useTrees({ hasImage: true, status: "all", sort: "-updatedAt", page, pageSize: 20 });
+function RegistrationPhotos({ page, pageSize, onPage, onPageSize }: { page: number; pageSize: number; onPage: (p: number) => void; onPageSize: (size: number) => void }) {
+  const trees = useTrees({ hasImage: true, status: "all", sort: "-updatedAt", page, pageSize });
   if (trees.isLoading) return <GridSkeleton />;
   if (trees.error) return <ErrorState className="m-4" error={trees.error} onRetry={() => trees.refetch()} />;
   if (!trees.data || trees.data.items.length === 0) {
@@ -46,7 +46,7 @@ function RegistrationPhotos({ page, onPage }: { page: number; onPage: (p: number
         ))}
       </ul>
       <div className="border-t border-line px-4 py-3">
-        <Pagination page={trees.data.page} pageSize={trees.data.pageSize} total={trees.data.total} onPage={onPage} noun="photos" />
+        <Pagination page={trees.data.page} pageSize={trees.data.pageSize} total={trees.data.total} loading={trees.isFetching} onPage={onPage} onPageSizeChange={onPageSize} noun="photos" />
       </div>
     </>
   );
@@ -78,8 +78,8 @@ function TrainingImages() {
   );
 }
 
-function EvidencePhotos({ page, onPage }: { page: number; onPage: (p: number) => void }) {
-  const scans = useAssessments({ hasImage: true, page, pageSize: 20 });
+function EvidencePhotos({ page, pageSize, onPage, onPageSize }: { page: number; pageSize: number; onPage: (p: number) => void; onPageSize: (size: number) => void }) {
+  const scans = useAssessments({ hasImage: true, page, pageSize });
   const [selected, setSelected] = useState<Assessment | null>(null);
   if (scans.isLoading) return <GridSkeleton />;
   if (scans.error) return <ErrorState className="m-4" error={scans.error} onRetry={() => scans.refetch()} />;
@@ -105,7 +105,7 @@ function EvidencePhotos({ page, onPage }: { page: number; onPage: (p: number) =>
         ))}
       </ul>
       <div className="border-t border-line px-4 py-3">
-        <Pagination page={scans.data.page} pageSize={scans.data.pageSize} total={scans.data.total} onPage={onPage} noun="photos" />
+        <Pagination page={scans.data.page} pageSize={scans.data.pageSize} total={scans.data.total} loading={scans.isFetching} onPage={onPage} onPageSizeChange={onPageSize} noun="photos" />
       </div>
       <AssessmentDrawer item={selected} onClose={() => setSelected(null)} />
     </>
@@ -114,11 +114,13 @@ function EvidencePhotos({ page, onPage }: { page: number; onPage: (p: number) =>
 
 export function ImagesPage() {
   const navigate = useNavigate();
-  const [state, update] = useUrlState({ tab: "registration", page: "1" });
+  const [state, update] = useUrlState({ tab: "registration", page: "1", pageSize: "20" });
   const dashboard = useDashboard();
   const tab = state.tab as Tab;
   const page = Number(state.page);
+  const pageSize = Number(state.pageSize);
   const onPage = (p: number) => update({ page: String(p) }, false);
+  const onPageSize = (size: number) => update({ page: "1", pageSize: String(size) }, false);
   return (
     <div className="space-y-6">
       <PageHeader
@@ -145,7 +147,7 @@ export function ImagesPage() {
           />
         </div>
         <div role="tabpanel">
-          {tab === "registration" ? <RegistrationPhotos page={page} onPage={onPage} /> : tab === "training" ? <TrainingImages /> : <EvidencePhotos page={page} onPage={onPage} />}
+          {tab === "registration" ? <RegistrationPhotos page={page} pageSize={pageSize} onPage={onPage} onPageSize={onPageSize} /> : tab === "training" ? <TrainingImages /> : <EvidencePhotos page={page} pageSize={pageSize} onPage={onPage} onPageSize={onPageSize} />}
         </div>
       </Card>
     </div>

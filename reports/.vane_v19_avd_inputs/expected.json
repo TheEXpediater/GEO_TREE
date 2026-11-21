@@ -1,0 +1,30 @@
+{
+  "snapshotId": "8d328f29e2fe4df99ace6bc9577a2d61",
+  "snapshotSha256": "c3360e57cb5052c80037d9c3dbd7d585bb4ea808a9dbb64bead65cc27004da5e",
+  "rows": [
+    {
+      "filename": "01-Healthy-0422151ef5f84d188ce57d09f9363ff8.jpg",
+      "imageId": "0422151ef5f84d188ce57d09f9363ff8",
+      "groundTruth": "Healthy",
+      "classId": "274422d93e0a46f5a80982d67d47fd14",
+      "split": "train",
+      "captureGroup": "g27391e0b7e25"
+    },
+    {
+      "filename": "02-Spotting-0013975a3d404a07abcfe832dea158ec.jpg",
+      "imageId": "0013975a3d404a07abcfe832dea158ec",
+      "groundTruth": "Spotting",
+      "classId": "8fed6cdca3bc4f3294ab78dc367f2969",
+      "split": "train",
+      "captureGroup": "d1b5c19f04a7f53f2d49ed7f18dbe330f2135e225bce2bf82e8fc7bff8df2223"
+    },
+    {
+      "filename": "03-Powdery_Mildew-02d0983dcc5248858458adb0262ad918.jpg",
+      "imageId": "02d0983dcc5248858458adb0262ad918",
+      "groundTruth": "Powdery Mildew",
+      "classId": "ab367f1fbe084c0d871a0ea185e99615",
+      "split": "train",
+      "captureGroup": "5ed94714e868a3dfea4817f7b0eb8b869efcddda328ce0d473e6b22f9d434fa9"
+    }
+  ]
+}

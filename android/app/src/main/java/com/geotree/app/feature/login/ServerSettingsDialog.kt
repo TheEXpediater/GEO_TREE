@@ -1,5 +1,6 @@
 package com.geotree.app.feature.login
 
+import com.geotree.app.BuildConfig
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,12 +90,14 @@ fun ServerSettingsDialog(onDismiss: () -> Unit, onSaved: () -> Unit = {}) {
         title = { Text("GEO Tree server") },
         text = {
             Column {
-                Text(
-                    "Emulator: http://10.0.2.2:8000\nPhone on Wi-Fi: http://<laptop-LAN-IP>:8000",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.size(12.dp))
+                if (BuildConfig.DEV_SERVER_HINT.isNotBlank()) {
+                    Text(
+                        BuildConfig.DEV_SERVER_HINT,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.size(12.dp))
+                }
                 OutlinedTextField(
                     value = state.url,
                     onValueChange = viewModel::onUrlChange,

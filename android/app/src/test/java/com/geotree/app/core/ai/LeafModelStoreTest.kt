@@ -34,8 +34,11 @@ class LeafModelStoreTest {
         head = LeafModelManifest.HeadFile("classifier_head.json", LeafModelStore.sha256(head)),
     )
 
-    private fun installAssets(manifest: LeafModelManifest = manifest(), backboneBytes: ByteArray = backbone, head: ByteArray = bundledHead) {
-        assets["leaf_model/manifest.json"] = modelJson.encodeToString(manifest).encodeToByteArray()
+    private fun installAssets(manifest: LeafModelManifest? = null, backboneBytes: ByteArray = backbone, head: ByteArray = bundledHead) {
+        // Keep the original backbone checksum unless a test explicitly supplies another manifest;
+        // a caller may pass corrupt backbone bytes to exercise integrity rejection.
+        val actualManifest = manifest ?: this.manifest(backbone, head)
+        assets["leaf_model/manifest.json"] = modelJson.encodeToString(actualManifest).encodeToByteArray()
         assets["leaf_model/backbone.onnx"] = backboneBytes
         assets["leaf_model/classifier_head.json"] = head
     }
@@ -46,6 +49,13 @@ class LeafModelStoreTest {
 
     private fun head(version: Int, transform: (ClassifierHeadSpec) -> ClassifierHeadSpec = { it }) =
         modelJson.encodeToString(transform(headCase.head.copy(modelVersion = version))).encodeToByteArray()
+
+    private fun seedDownloadedHead(bytes: ByteArray, version: Int) {
+        val sha = LeafModelStore.sha256(bytes)
+        val headDirectory = File(directory, "heads").apply { mkdirs() }
+        File(headDirectory, "head-$sha.json").writeBytes(bytes)
+        File(headDirectory, "active.json").writeText("""{"sha256":"$sha","modelVersion":$version}""")
+    }
 
     @Test
     fun `fresh install copies and verifies the bundled model`() {
@@ -138,6 +148,85 @@ class LeafModelStoreTest {
         store.resetToBundled()
         assertEquals(1, store.prepare().head.modelVersion)
         assertFalse(File(directory, "heads/active.json").exists())
+    }
+
+    @Test
+    fun `an older downloaded head cannot override bundled v15`() {
+        val bundled = head(15)
+        installAssets(head = bundled)
+        seedDownloadedHead(head(14), 14) // persisted by an older app build
+
+        val model = store().prepare()
+
+        assertEquals(HeadSource.BUNDLED, model.headSource)
+        assertEquals(15, model.head.modelVersion)
+        assertTrue(store().installHead(head(14)) is HeadInstallResult.Rejected)
+    }
+
+    @Test
+    fun `a matching downloaded v15 remains the bundled current model`() {
+        val bundled = head(15)
+        installAssets(head = bundled)
+        val store = store()
+        seedDownloadedHead(bundled, 15)
+
+        val model = store.prepare()
+
+        assertEquals(HeadSource.BUNDLED, model.headSource)
+        assertEquals(15, model.head.modelVersion)
+        assertEquals(LeafModelStore.sha256(bundled), model.headSha256)
+        assertEquals(HeadInstallResult.AlreadyActive, store.installHead(bundled))
+    }
+
+    @Test
+    fun `a valid downloaded v16 is selected over bundled v15`() {
+        installAssets(head = head(15))
+        val store = store()
+
+        assertEquals(HeadInstallResult.Installed(16), store.installHead(head(16)))
+
+        val model = store.prepare()
+        assertEquals(HeadSource.DOWNLOADED, model.headSource)
+        assertEquals(16, model.head.modelVersion)
+    }
+
+    @Test
+    fun `a conflicting downloaded v15 cannot replace the bundled v15`() {
+        installAssets(head = head(15))
+        val store = store()
+        val conflict = head(15) { spec -> spec.copy(bias = spec.bias.mapIndexed { i, value -> if (i == 0) value + 0.01 else value }) }
+
+        assertTrue(store.installHead(conflict) is HeadInstallResult.Rejected)
+        assertEquals(HeadSource.BUNDLED, store.prepare().headSource)
+        assertEquals(15, store.prepare().head.modelVersion)
+    }
+
+    @Test
+    fun `an invalid downloaded head falls back to bundled v15`() {
+        installAssets(head = head(15))
+        seedDownloadedHead("not json".encodeToByteArray(), 11)
+
+        val model = store().prepare()
+
+        assertEquals(HeadSource.BUNDLED, model.headSource)
+        assertEquals(15, model.head.modelVersion)
+    }
+
+    @Test
+    fun `404 or unavailable server keeps bundled v15 usable offline`() = runTest {
+        installAssets(head = head(15))
+        val store = store()
+        val server = FakeAiServer().apply { activeModelVersion = 16 }
+        val updater = LeafModelUpdater(store) { server }
+
+        assertTrue(updater.refresh() is ModelUpdateOutcome.Skipped) // the head endpoint returns 404
+        assertEquals(HeadSource.BUNDLED, store.prepare().headSource)
+        assertEquals(15, store.prepare().head.modelVersion)
+
+        server.unreachable = true
+        assertTrue(updater.refresh() is ModelUpdateOutcome.Skipped)
+        assertEquals(HeadSource.BUNDLED, store.prepare().headSource)
+        assertEquals(15, store.prepare().head.modelVersion)
     }
 
     @Test

@@ -1,0 +1,171 @@
+{
+  "model_version": 15,
+  "architecture": "DINOv2 ViT-S/14 frozen CLS + v15 logistic-regression head",
+  "embedding_model": "dinov2_vits14|336px|resize384-bicubic-centercrop|imagenet-norm|cls|v1",
+  "test_count": 47,
+  "class_order": [
+    "Healthy",
+    "Spotting",
+    "Powdery Mildew"
+  ],
+  "accuracy": 0.851063829787234,
+  "balanced_accuracy": 0.8155363155363156,
+  "macro_f1": 0.8309052059052059,
+  "per_class": {
+    "Healthy": {
+      "precision": 0.8333333333333334,
+      "recall": 0.7142857142857143,
+      "f1-score": 0.7692307692307693,
+      "support": 7.0
+    },
+    "Spotting": {
+      "precision": 0.9333333333333333,
+      "recall": 0.7777777777777778,
+      "f1-score": 0.8484848484848485,
+      "support": 18.0
+    },
+    "Powdery Mildew": {
+      "precision": 0.8076923076923077,
+      "recall": 0.9545454545454546,
+      "f1-score": 0.875,
+      "support": 22.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      5,
+      1,
+      1
+    ],
+    [
+      0,
+      14,
+      4
+    ],
+    [
+      1,
+      0,
+      21
+    ]
+  ],
+  "rows_expected_columns_predicted": true,
+  "spotting_to_powdery": 4,
+  "powdery_to_spotting": 0,
+  "by_source_part": {
+    "Annah": {
+      "n": 14,
+      "accuracy": 0.8571428571428571,
+      "balanced_accuracy": 0.7777777777777777,
+      "macro_f1": 0.7661064425770308,
+      "confusion_matrix": [
+        [
+          1,
+          1,
+          1
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          8
+        ]
+      ]
+    },
+    "Kyla": {
+      "n": 6,
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0,
+      "macro_f1": 1.0,
+      "confusion_matrix": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          3
+        ]
+      ]
+    },
+    "part 1": {
+      "n": 8,
+      "accuracy": 0.875,
+      "balanced_accuracy": 0.8333333333333334,
+      "macro_f1": 0.8412698412698413,
+      "confusion_matrix": [
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          1,
+          0,
+          1
+        ]
+      ]
+    },
+    "part 2": {
+      "n": 9,
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0,
+      "macro_f1": 0.3333333333333333,
+      "confusion_matrix": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          9
+        ]
+      ]
+    },
+    "spotting-blue": {
+      "n": 10,
+      "accuracy": 0.6,
+      "balanced_accuracy": 0.6,
+      "macro_f1": 0.25,
+      "confusion_matrix": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          6,
+          4
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    }
+  }
+}

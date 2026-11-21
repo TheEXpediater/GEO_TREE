@@ -1,0 +1,392 @@
+{
+  "testImages": 47,
+  "classCounts": {
+    "Healthy": 7,
+    "Powdery Mildew": 22,
+    "Spotting": 18
+  },
+  "classOrder": [
+    "Healthy",
+    "Spotting",
+    "Powdery Mildew"
+  ],
+  "baseline_v15": {
+    "accuracy": 0.851063829787234,
+    "balancedAccuracy": 0.8155363155363156,
+    "macroF1": 0.8309052059052059,
+    "perClass": {
+      "Healthy": {
+        "precision": 0.8333333333333334,
+        "recall": 0.7142857142857143,
+        "f1-score": 0.7692307692307693,
+        "support": 7.0
+      },
+      "Spotting": {
+        "precision": 0.9333333333333333,
+        "recall": 0.7777777777777778,
+        "f1-score": 0.8484848484848485,
+        "support": 18.0
+      },
+      "Powdery Mildew": {
+        "precision": 0.8076923076923077,
+        "recall": 0.9545454545454546,
+        "f1-score": 0.875,
+        "support": 22.0
+      }
+    },
+    "confusionMatrix": [
+      [
+        5,
+        1,
+        1
+      ],
+      [
+        0,
+        14,
+        4
+      ],
+      [
+        1,
+        0,
+        21
+      ]
+    ],
+    "rowsExpectedColumnsPredicted": true,
+    "spottingToPowdery": 4,
+    "powderyToSpotting": 0
+  },
+  "dinov3_vits16plus": {
+    "accuracy": 0.9148936170212766,
+    "balancedAccuracy": 0.9035594035594036,
+    "macroF1": 0.9020981114004369,
+    "perClass": {
+      "Healthy": {
+        "precision": 0.8571428571428571,
+        "recall": 0.8571428571428571,
+        "f1-score": 0.8571428571428571,
+        "support": 7.0
+      },
+      "Spotting": {
+        "precision": 0.8947368421052632,
+        "recall": 0.9444444444444444,
+        "f1-score": 0.918918918918919,
+        "support": 18.0
+      },
+      "Powdery Mildew": {
+        "precision": 0.9523809523809523,
+        "recall": 0.9090909090909091,
+        "f1-score": 0.9302325581395349,
+        "support": 22.0
+      }
+    },
+    "confusionMatrix": [
+      [
+        6,
+        1,
+        0
+      ],
+      [
+        0,
+        17,
+        1
+      ],
+      [
+        1,
+        1,
+        20
+      ]
+    ],
+    "rowsExpectedColumnsPredicted": true,
+    "spottingToPowdery": 1,
+    "powderyToSpotting": 1
+  },
+  "pairedCorrectness": {
+    "wrong_wrong": 2,
+    "correct_correct": 38,
+    "wrong_correct": 5,
+    "correct_wrong": 2
+  },
+  "bySourcePart": {
+    "Annah": {
+      "samples": 14,
+      "classCounts": {
+        "Healthy": 3,
+        "Powdery Mildew": 8,
+        "Spotting": 3
+      },
+      "baselineAccuracy": 0.8571428571428571,
+      "candidateAccuracy": 0.9285714285714286,
+      "baselineConfusionMatrix": [
+        [
+          1,
+          1,
+          1
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          8
+        ]
+      ],
+      "candidateConfusionMatrix": [
+        [
+          2,
+          1,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          0,
+          0,
+          8
+        ]
+      ]
+    },
+    "Kyla": {
+      "samples": 6,
+      "classCounts": {
+        "Healthy": 1,
+        "Powdery Mildew": 3,
+        "Spotting": 2
+      },
+      "baselineAccuracy": 1.0,
+      "candidateAccuracy": 1.0,
+      "baselineConfusionMatrix": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          3
+        ]
+      ],
+      "candidateConfusionMatrix": [
+        [
+          1,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0
+        ],
+        [
+          0,
+          0,
+          3
+        ]
+      ]
+    },
+    "part 1": {
+      "samples": 8,
+      "classCounts": {
+        "Healthy": 3,
+        "Powdery Mildew": 2,
+        "Spotting": 3
+      },
+      "baselineAccuracy": 0.875,
+      "candidateAccuracy": 0.875,
+      "baselineConfusionMatrix": [
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          1,
+          0,
+          1
+        ]
+      ],
+      "candidateConfusionMatrix": [
+        [
+          3,
+          0,
+          0
+        ],
+        [
+          0,
+          3,
+          0
+        ],
+        [
+          1,
+          0,
+          1
+        ]
+      ]
+    },
+    "part 2": {
+      "samples": 9,
+      "classCounts": {
+        "Powdery Mildew": 9
+      },
+      "baselineAccuracy": 1.0,
+      "candidateAccuracy": 0.8888888888888888,
+      "baselineConfusionMatrix": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          9
+        ]
+      ],
+      "candidateConfusionMatrix": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          1,
+          8
+        ]
+      ]
+    },
+    "spotting-blue": {
+      "samples": 10,
+      "classCounts": {
+        "Spotting": 10
+      },
+      "baselineAccuracy": 0.6,
+      "candidateAccuracy": 0.9,
+      "baselineConfusionMatrix": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          6,
+          4
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ],
+      "candidateConfusionMatrix": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          9,
+          1
+        ],
+        [
+          0,
+          0,
+          0
+        ]
+      ]
+    }
+  },
+  "baselineSpottingToPowderyCases": [
+    {
+      "zip_entry": "photo_6273723214366185263_y.jpg",
+      "group_id": "sb63a133240a2",
+      "source_part": "spotting-blue",
+      "actual": "Spotting",
+      "baselinePrediction": "Powdery Mildew",
+      "baselineConfidence": 0.9707100035651606,
+      "candidatePrediction": "Spotting",
+      "candidateConfidence": 0.5577542377734327,
+      "candidateProbabilities": {
+        "Healthy": 0.0498487341101842,
+        "Spotting": 0.5577542377734327,
+        "Powdery Mildew": 0.3923970281163833
+      }
+    },
+    {
+      "zip_entry": "photo_6273723214366185267_y.jpg",
+      "group_id": "sf25396d88369",
+      "source_part": "spotting-blue",
+      "actual": "Spotting",
+      "baselinePrediction": "Powdery Mildew",
+      "baselineConfidence": 0.9881565372847304,
+      "candidatePrediction": "Spotting",
+      "candidateConfidence": 0.5294296517886793,
+      "candidateProbabilities": {
+        "Healthy": 0.09057341915569761,
+        "Spotting": 0.5294296517886793,
+        "Powdery Mildew": 0.37999692905562316
+      }
+    },
+    {
+      "zip_entry": "photo_6273723214366185270_y.jpg",
+      "group_id": "sf25396d88369",
+      "source_part": "spotting-blue",
+      "actual": "Spotting",
+      "baselinePrediction": "Powdery Mildew",
+      "baselineConfidence": 0.9185631256777025,
+      "candidatePrediction": "Spotting",
+      "candidateConfidence": 0.745340687455828,
+      "candidateProbabilities": {
+        "Healthy": 0.022225290905126507,
+        "Spotting": 0.745340687455828,
+        "Powdery Mildew": 0.2324340216390454
+      }
+    },
+    {
+      "zip_entry": "photo_6273723214366185272_y.jpg",
+      "group_id": "s9bcc128c4294",
+      "source_part": "spotting-blue",
+      "actual": "Spotting",
+      "baselinePrediction": "Powdery Mildew",
+      "baselineConfidence": 0.8868767464905135,
+      "candidatePrediction": "Spotting",
+      "candidateConfidence": 0.8843089925960413,
+      "candidateProbabilities": {
+        "Healthy": 0.0018283807148743749,
+        "Spotting": 0.8843089925960413,
+        "Powdery Mildew": 0.11386262668908421
+      }
+    }
+  ],
+  "candidateFixesAmongBaselineCases": 4,
+  "testUsedForModelSelection": false,
+  "note": "Evaluation was run after C and the classifier configuration were frozen; source_part is a capture/source proxy, not a verified background label."
+}

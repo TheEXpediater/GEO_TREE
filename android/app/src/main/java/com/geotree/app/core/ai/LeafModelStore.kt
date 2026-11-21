@@ -37,8 +37,9 @@ sealed interface HeadInstallResult {
  *
  * Classifier-head updates downloaded from the server are validated (format, compatibility key,
  * shape, finiteness) before they are written, written atomically, and activated by an atomic
- * pointer swap. The previous head file is kept, and a missing or damaged downloaded head falls
- * back to the bundled one, so a failed update never leaves the device without a working model.
+ * pointer swap. A downloaded head only supersedes the APK head when its version is newer; the APK
+ * wins same-version conflicts. The previous head file is kept, and a missing or damaged downloaded
+ * head falls back to the bundled one, so a failed update never leaves the device without a model.
  */
 class LeafModelStore(
     private val openAsset: (String) -> InputStream,
@@ -68,7 +69,9 @@ class LeafModelStore(
     fun prepare(): PreparedLeafModel = synchronized(lock) {
         val manifest = manifest()
         val backbone = verifiedBackbone?.takeIf { it.isFile && it.length() == manifest.backbone.bytes } ?: installBackbone(manifest)
-        val (head, sha, source) = downloadedHead(manifest) ?: bundledHead(manifest)
+        val bundled = bundledHead(manifest)
+        val downloaded = downloadedHead(manifest)?.takeIf { it.first.modelVersion > bundled.first.modelVersion }
+        val (head, sha, source) = downloaded ?: bundled
         PreparedLeafModel(manifest, backbone, head, sha, source)
     }
 
@@ -82,6 +85,22 @@ class LeafModelStore(
         }
         spec.problemWith(manifest)?.let { return HeadInstallResult.Rejected(it) }
         val sha = sha256(bytes)
+        val bundled = bundledHead(manifest)
+        if (spec.modelVersion < bundled.first.modelVersion) {
+            return HeadInstallResult.Rejected("Downloaded model v${spec.modelVersion} is older than bundled model v${bundled.first.modelVersion}.")
+        }
+        if (spec.modelVersion == bundled.first.modelVersion) {
+            return if (sha == bundled.second) HeadInstallResult.AlreadyActive
+            else HeadInstallResult.Rejected("A different classifier for bundled model v${spec.modelVersion} cannot replace the APK head.")
+        }
+        val selectedDownloaded = downloadedHead(manifest)
+        if (selectedDownloaded != null && spec.modelVersion < selectedDownloaded.first.modelVersion) {
+            return HeadInstallResult.Rejected("Downloaded model v${spec.modelVersion} is older than installed model v${selectedDownloaded.first.modelVersion}.")
+        }
+        if (selectedDownloaded != null && spec.modelVersion == selectedDownloaded.first.modelVersion) {
+            return if (sha == selectedDownloaded.second) HeadInstallResult.AlreadyActive
+            else HeadInstallResult.Rejected("A different classifier for downloaded model v${spec.modelVersion} is already installed.")
+        }
         val current = readPointer()
         if (current?.sha256 == sha && headFile(sha).isFile) return HeadInstallResult.AlreadyActive
         headDir.mkdirs()

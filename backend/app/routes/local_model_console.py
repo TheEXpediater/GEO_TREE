@@ -132,12 +132,24 @@ def build_apk(body: dict[str, Any], console: Any = Depends(_console)) -> dict[st
     version = body.get("modelVersion")
     if not isinstance(version, int) or isinstance(version, bool):
         raise ApiError(422, "INVALID_MODEL_VERSION", "Choose an integer model version.")
-    return console.build_model(version)
+    experimental = body.get("experimental", False)
+    if not isinstance(experimental, bool):
+        raise ApiError(422, "INVALID_EXPERIMENTAL_FLAG", "Experimental must be a boolean.")
+    build_number = body.get("buildNumber")
+    if build_number is not None and (not isinstance(build_number, int) or isinstance(build_number, bool)):
+        raise ApiError(422, "INVALID_BUILD_NUMBER", "Build number must be a positive integer.")
+    return console.build_model(version, build_number=build_number, experimental=experimental)
 
 
 @router.get("/apk-builds")
 def list_apk_builds(console: Any = Depends(_console)) -> dict[str, Any]:
     return console.list_builds()
+
+
+@router.get("/apk-builds/cache/{version}")
+def cached_apk(version: int, console: Any = Depends(_console)) -> dict[str, Any]:
+    build = console.cached_build(version)
+    return {"status": "READY" if build else "MISS", "build": build}
 
 
 @router.get("/apk-builds/{build_id}")
@@ -148,4 +160,21 @@ def get_apk_build(build_id: str, console: Any = Depends(_console)) -> dict[str, 
 @router.get("/apk-builds/{build_id}/download")
 def download_apk(build_id: str, console: Any = Depends(_console)) -> FileResponse:
     path, media_type = console.apk_file(build_id)
+    return FileResponse(path, media_type=media_type, filename=path.name)
+
+
+@router.get("/releases")
+def releases(console: Any = Depends(_console)) -> dict[str, Any]:
+    return console.list_releases()
+
+
+@router.get("/releases/{release_id}/download")
+def download_release(release_id: str, console: Any = Depends(_console)) -> FileResponse:
+    path, media_type = console.release_file(release_id)
+    return FileResponse(path, media_type=media_type, filename=path.name)
+
+
+@router.get("/releases/{release_id}/download-zip")
+def download_release_zip(release_id: str, console: Any = Depends(_console)) -> FileResponse:
+    path, media_type = console.release_file(release_id, archive=True)
     return FileResponse(path, media_type=media_type, filename=path.name)

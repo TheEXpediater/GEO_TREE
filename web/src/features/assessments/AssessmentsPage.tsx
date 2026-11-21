@@ -54,7 +54,7 @@ export function AssessmentDrawer({ item, onClose }: { item: Assessment | null; o
 
 export function AssessmentsPage() {
   const navigate = useNavigate();
-  const [state, update] = useUrlState({ q: "", tree: "", status: "", className: "", from: "", to: "", page: "1" });
+  const [state, update] = useUrlState({ q: "", tree: "", status: "", className: "", from: "", to: "", page: "1", pageSize: "25" });
   const [search, setSearch] = useSearchBox(state.q, (q) => update({ q }));
   const facets = useAssessmentFacets();
   const [selected, setSelected] = useState<Assessment | null>(null);
@@ -66,7 +66,7 @@ export function AssessmentsPage() {
     from: state.from,
     to: state.to,
     page: Number(state.page),
-    pageSize: 25,
+    pageSize: Number(state.pageSize),
   });
   const filtered = Boolean(state.q || state.tree || state.status || state.className || state.from || state.to);
   const treeFilterCode = state.tree ? list.data?.items[0]?.treeCode : null;
@@ -170,7 +170,7 @@ export function AssessmentsPage() {
               ))}
             </ul>
             <div className="border-t border-line px-4 py-3">
-              <Pagination page={list.data.page} pageSize={list.data.pageSize} total={list.data.total} onPage={(page) => update({ page: String(page) }, false)} noun="scans" />
+              <Pagination page={list.data.page} pageSize={list.data.pageSize} total={list.data.total} loading={list.isFetching} onPage={(page) => update({ page: String(page) }, false)} onPageSizeChange={(pageSize) => update({ pageSize: String(pageSize), page: "1" }, false)} noun="scans" />
             </div>
           </>
         )}

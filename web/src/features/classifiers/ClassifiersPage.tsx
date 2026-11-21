@@ -186,7 +186,7 @@ export function ClassifiersPage() {
       <PageHeader
         eyebrow="Leaf classifier"
         title="Classifiers"
-        description="One DINOv2 tamarind-leaf classifier with editable classes. Upload images per class; the model rebuilds automatically after dataset changes."
+        description="One DINOv2 tamarind-leaf classifier with editable classes. Upload images per class, then start a training run deliberately from Models & Training."
         actions={<Button variant="primary" icon={Plus} onClick={() => setNaming({ open: true, item: null })} disabled={Boolean(error)}>Add Classifier</Button>}
       />
       {error ? (
