@@ -121,9 +121,24 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
 /** Fetches a protected image (uploads require the bearer token) and returns an object URL. */
 export async function fetchImageBlobUrl(path: string, signal?: AbortSignal): Promise<string> {
-  const response = await fetch(path, { headers: authHeaders(), signal });
-  if (!response.ok) throw await toApiError(response);
-  return URL.createObjectURL(await response.blob());
+  return URL.createObjectURL(await fetchProtectedBlob(path, signal));
+}
+
+/** Fetches a protected binary response through the same bearer-authenticated API transport. */
+export async function fetchProtectedBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(path, { headers: { Accept: "image/*", ...authHeaders() }, signal });
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    throw new ApiError(0, "NETWORK_ERROR", "Cannot reach the GEO Tree server. Check your connection.");
+  }
+  if (!response.ok) {
+    const error = await toApiError(response);
+    if (response.status === 401) unauthorizedHandler?.(error);
+    throw error;
+  }
+  return response.blob();
 }
 
 /** Multipart upload with progress (fetch has no upload progress events). */

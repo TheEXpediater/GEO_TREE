@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
-import { useClassifiers, useDeleteClass, useModelStatus, useRetrain, useSaveClass } from "@/api/hooks";
+import { useClassifiers, useDeleteClass, useSaveClass } from "@/api/hooks";
 import type { ClassifierClass, ModelStatus } from "@/api/types";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card, EmptyState, ErrorState, Notice, PageHeader, ProgressBar, Skeleton, StatusBadge, errorMessage } from "@/components/ui/Display";
@@ -11,9 +11,9 @@ import { Field, Input } from "@/components/ui/Form";
 import { OverflowMenu } from "@/components/ui/Navigation";
 import { ConfirmDialog, Dialog } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
-import { formatCount, formatDateTime, formatPercent, formatRelative, humanize } from "@/lib/format";
+import { formatCount, formatPercent, formatRelative, humanize } from "@/lib/format";
 
-export function ModelSummary({ status, onRetrain, retraining }: { status: ModelStatus; onRetrain: () => void; retraining: boolean }) {
+export function ModelSummary({ status, onRetrain, retraining, showRetrain = true }: { status: ModelStatus; onRetrain: () => void; retraining: boolean; showRetrain?: boolean }) {
   const active = status.activeModel;
   const busy = status.status === "TRAINING" || status.status === "QUEUED";
   return (
@@ -34,9 +34,7 @@ export function ModelSummary({ status, onRetrain, retraining }: { status: ModelS
             </p>
           </div>
         </div>
-        <Button variant="primary" icon={RefreshCw} onClick={onRetrain} loading={retraining} disabled={busy || !status.readiness.canTrain}>
-          {busy ? humanize(status.status) : "Train / Rebuild Model"}
-        </Button>
+        {showRetrain ? <Button variant="primary" icon={RefreshCw} onClick={onRetrain} loading={retraining} disabled={busy || !status.readiness.canTrain}>{busy ? humanize(status.status) : "Train / Rebuild Model"}</Button> : null}
       </div>
       <dl className="grid grid-cols-2 border-t border-line sm:grid-cols-3 lg:grid-cols-6">
         {[
@@ -162,42 +160,31 @@ function ClassNameDialog({ open, item, onClose }: { open: boolean; item: Classif
   );
 }
 
-export function ClassifiersPage() {
+export function ClassifiersPage({ embedded = false, requestAdd = 0 }: { embedded?: boolean; requestAdd?: number }) {
   const classes = useClassifiers();
-  const status = useModelStatus();
-  const retrain = useRetrain();
   const remove = useDeleteClass();
   const toast = useToast();
   const [naming, setNaming] = useState<{ open: boolean; item: ClassifierClass | null }>({ open: false, item: null });
   const [deleting, setDeleting] = useState<ClassifierClass | null>(null);
+  useEffect(() => { if (requestAdd > 0) setNaming({ open: true, item: null }); }, [requestAdd]);
 
-  async function startTraining() {
-    try {
-      await retrain.mutateAsync();
-      toast.success("Rebuild queued", "The classifier head is retrained from cached features; the current model stays active meanwhile.");
-    } catch (error) {
-      toast.error("Couldn't start training", errorMessage(error));
-    }
-  }
-
-  const error = classes.error ?? status.error;
+  const error = classes.error;
   return (
     <div className="space-y-6">
-      <PageHeader
+      {!embedded ? <PageHeader
         eyebrow="Leaf classifier"
         title="Classifiers"
         description="One DINOv2 tamarind-leaf classifier with editable classes. Upload images per class, then start a training run deliberately from Models & Training."
         actions={<Button variant="primary" icon={Plus} onClick={() => setNaming({ open: true, item: null })} disabled={Boolean(error)}>Add Classifier</Button>}
-      />
+      /> : null}
       {error ? (
-        <ErrorState error={error} onRetry={() => { classes.refetch(); status.refetch(); }} />
+        <ErrorState error={error} onRetry={() => classes.refetch()} />
       ) : (
         <>
-          {status.isLoading || !status.data ? <Skeleton className="h-44" /> : <ModelSummary status={status.data} onRetrain={startTraining} retraining={retrain.isPending} />}
           {classes.isLoading || !classes.data ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-48" />)}</div>
           ) : classes.data.items.length === 0 ? (
-            <EmptyState icon={Layers} title="No classes yet" description="Add the leaf conditions to recognise, for example Healthy, Spotting and Powdery Mildew." action={<Button variant="primary" icon={Plus} onClick={() => setNaming({ open: true, item: null })}>Add Classifier</Button>} />
+            <EmptyState icon={Layers} title="No classes yet" description="Use AI Model settings to add a classifier. Training images are managed here; model results and rebuilds are in Models & Training." />
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {classes.data.items.map((item) => (
@@ -206,11 +193,6 @@ export function ClassifiersPage() {
               ))}
             </div>
           )}
-          {status.data?.activeModel ? (
-            <p className="text-[13px] text-ink-muted">
-              Active model v{status.data.activeModel.modelVersion} trained {formatDateTime(status.data.activeModel.trainedAt)}. <Link to="/models" className="font-medium text-forest hover:underline">See metrics and version history</Link>
-            </p>
-          ) : null}
         </>
       )}
       <ClassNameDialog open={naming.open} item={naming.item} onClose={() => setNaming({ open: false, item: null })} />

@@ -2,7 +2,7 @@ import { BrainCircuit } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useAllModelVersions, useLocalModelVersions } from "@/api/hooks";
-import { Card, CardHeader, EmptyState, ErrorState, Skeleton } from "@/components/ui/Display";
+import { Card, CardHeader, EmptyState, ErrorState, Spinner } from "@/components/ui/Display";
 import { Pagination, Table, Td, Th } from "@/components/ui/Navigation";
 import { formatDateTime } from "@/lib/format";
 
@@ -36,7 +36,7 @@ export function ModelTab() {
   }, [versions.data, localVersions.data]);
   const sortedItems = useMemo(() => sortModelHistory(items, sort), [items, sort]);
 
-  if (versions.isLoading || localVersions.isLoading) return <Skeleton className="h-56" />;
+  if (versions.isLoading || localVersions.isLoading) return <div className="flex min-h-56 items-center justify-center rounded-xl border border-line bg-surface" role="status"><Spinner label="Loading APK settings..." /></div>;
   if (versions.error) return <ErrorState error={versions.error} onRetry={() => versions.refetch()} />;
   if (localVersions.error) return <ErrorState error={localVersions.error} onRetry={() => localVersions.refetch()} />;
 

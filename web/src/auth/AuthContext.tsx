@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ApiError, onUnauthorized, readSession, request, writeSession, type StoredSession } from "@/api/client";
 import type { LoginResponse, Role } from "@/api/types";
@@ -12,6 +12,7 @@ export interface CurrentUser {
 
 interface AuthState {
   user: CurrentUser | null;
+  isInitializing: boolean;
   /** Why the last session ended (expired token, suspension), shown on the sign-in page. */
   endedReason: string | null;
   signIn: (email: string, password: string) => Promise<CurrentUser>;
@@ -34,7 +35,9 @@ function toUser(session: StoredSession | null): CurrentUser | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<CurrentUser | null>(() => toUser(readSession()));
+  const [isInitializing, setIsInitializing] = useState(true);
   const [endedReason, setEndedReason] = useState<string | null>(null);
+  const initialUserEffect = useRef(true);
 
   const signOut = useCallback(
     (reason: string | null = null) => {
@@ -54,8 +57,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => onUnauthorized(null);
   }, [signOut]);
 
+  // A stored session is checked against the API before the sign-in screen or admin shell appears.
+  useEffect(() => {
+    if (!readSession()) {
+      setIsInitializing(false);
+      return;
+    }
+    request<{ email: string; display_name: string; role: string | null }>("/api/v1/auth/me")
+      .then((me) => {
+        const session = readSession();
+        if (!session) return;
+        const next = { ...session, user: { ...session.user, display_name: me.display_name, role: me.role } };
+        writeSession(next);
+        setUser(toUser(next));
+      })
+      .catch(() => undefined)
+      .finally(() => setIsInitializing(false));
+  }, []);
+
   // Pick up role or name changes made by another administrator since the last sign-in.
   useEffect(() => {
+    if (initialUserEffect.current) {
+      initialUserEffect.current = false;
+      return;
+    }
     if (!user) return;
     request<{ email: string; display_name: string; role: string | null }>("/api/v1/auth/me")
       .then((me) => {
@@ -87,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
-  const value = useMemo(() => ({ user, endedReason, signIn, signOut }), [user, endedReason, signIn, signOut]);
+  const value = useMemo(() => ({ user, isInitializing, endedReason, signIn, signOut }), [user, isInitializing, endedReason, signIn, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

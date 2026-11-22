@@ -1,5 +1,5 @@
 import { BarChart3, GitBranch, History, Info } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useJobs, useModelStatus, useModelVersions, useRetrain } from "@/api/hooks";
 import type { ModelView } from "@/api/types";
@@ -63,45 +63,54 @@ function Metrics({ model }: { model: ModelView }) {
   );
 }
 
-export function ModelsPage() {
+export function ModelsPage({ embedded = false, rebuildTrigger = 0 }: { embedded?: boolean; rebuildTrigger?: number }) {
   const [versionPage, setVersionPage] = useState(1);
-  const [versionPageSize, setVersionPageSize] = useState(25);
+  const [versionPageSize, setVersionPageSize] = useState(10);
   const [jobPage, setJobPage] = useState(1);
-  const [jobPageSize, setJobPageSize] = useState(25);
+  const [jobPageSize, setJobPageSize] = useState(10);
   const status = useModelStatus();
   const versions = useModelVersions({ page: versionPage, pageSize: versionPageSize });
   const jobs = useJobs({ page: jobPage, pageSize: jobPageSize });
   const retrain = useRetrain();
   const toast = useToast();
+  const handledTrigger = useRef(0);
+  async function startTraining() {
+    try {
+      await retrain.mutateAsync();
+      toast.success("Rebuild queued");
+    } catch (error) {
+      toast.error("Couldn't start training", errorMessage(error));
+    }
+  }
+  useEffect(() => {
+    if (rebuildTrigger > handledTrigger.current) {
+      handledTrigger.current = rebuildTrigger;
+      void startTraining();
+    }
+  }, [rebuildTrigger]);
 
   if (status.error) return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Leaf classifier" title="Models & training" />
+      {!embedded ? <PageHeader eyebrow="Leaf classifier" title="Models & training" /> : null}
       <ErrorState error={status.error} onRetry={() => status.refetch()} />
     </div>
   );
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      {!embedded ? <PageHeader
         eyebrow="Leaf classifier"
         title="Models & training"
         description="Frozen DINOv2 ViT-S/14 features with a lightweight classifier head. Each training run creates a new version; it is activated only if validation succeeds."
-      />
+      /> : null}
       {status.isLoading || !status.data ? (
         <Skeleton className="h-44" />
       ) : (
         <ModelSummary
           status={status.data}
           retraining={retrain.isPending}
-          onRetrain={async () => {
-            try {
-              await retrain.mutateAsync();
-              toast.success("Rebuild queued");
-            } catch (error) {
-              toast.error("Couldn't start training", errorMessage(error));
-            }
-          }}
+          onRetrain={startTraining}
+          showRetrain={!embedded}
         />
       )}
       <Notice tone="sky" icon={Info} title="How to read these numbers">

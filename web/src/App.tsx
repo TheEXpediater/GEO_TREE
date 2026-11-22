@@ -4,18 +4,17 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { isAdminRole, useAuth } from "./auth/AuthContext";
 import { EmptyState, Skeleton } from "./components/ui/Display";
 import { ActivityPage } from "./features/activity/ActivityPage";
-import { ModelsPage } from "./features/ai-models/ModelsPage";
+import { AIModelPage } from "./features/ai-models/AIModelPage";
 import { AssessmentsPage } from "./features/assessments/AssessmentsPage";
 import { LoginPage } from "./features/auth/LoginPage";
 import { ClassImagesPage } from "./features/classifiers/ClassImagesPage";
-import { ClassifiersPage } from "./features/classifiers/ClassifiersPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { ImagesPage } from "./features/images/ImagesPage";
 import { MobileSettingsPage } from "./features/mobile/MobileSettingsPage";
-import { TagsPage } from "./features/tags/TagsPage";
 import { TreesPage } from "./features/trees/TreesPage";
 import { UsersPage } from "./features/users/UsersPage";
 import { AppShell } from "./layouts/AppShell";
+import { Wordmark } from "./components/Logo";
 
 // Pages with a map load Leaflet on demand, so the rest of the admin stays light.
 const TreeMapPage = lazy(() => import("./features/map/TreeMapPage").then((m) => ({ default: m.TreeMapPage })));
@@ -36,6 +35,16 @@ function RequireAdmin({ children }: { children: ReactNode }) {
 }
 
 export function App() {
+  const { isInitializing } = useAuth();
+  if (isInitializing) return (
+    <main className="survey-grid flex min-h-screen flex-col items-center justify-center gap-6 bg-cream" aria-live="polite" aria-busy="true">
+      <Wordmark className="w-48" />
+      <div className="h-1 w-40 overflow-hidden rounded-full bg-forest/10" aria-label="Checking your VANE session">
+        <div className="h-full w-1/3 animate-pulse rounded-full bg-moss motion-reduce:animate-none" />
+      </div>
+      <p className="text-sm text-ink-muted">Checking your secure session…</p>
+    </main>
+  );
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
@@ -53,14 +62,14 @@ export function App() {
         <Route path="field-evidence/map" element={<Lazy><EvidenceMapPage /></Lazy>} />
         <Route path="assessments" element={<AssessmentsPage />} />
         <Route path="images" element={<ImagesPage />} />
-        <Route path="tags" element={<TagsPage />} />
-        <Route path="classifiers" element={<ClassifiersPage />} />
+        <Route path="ai-model" element={<AIModelPage />} />
+        <Route path="classifiers" element={<Navigate to="/ai-model?tab=classifier" replace />} />
         <Route path="classifiers/:classId" element={<ClassImagesPage />} />
-        <Route path="models" element={<ModelsPage />} />
+        <Route path="models" element={<Navigate to="/ai-model?tab=models" replace />} />
         <Route path="mobile" element={<MobileSettingsPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="activity" element={<ActivityPage />} />
-        <Route path="*" element={<EmptyState title="Page not found" description="This page does not exist in Vane." />} />
+        <Route path="*" element={<EmptyState title="Page not found" description="This page does not exist in VANE." />} />
       </Route>
     </Routes>
   );

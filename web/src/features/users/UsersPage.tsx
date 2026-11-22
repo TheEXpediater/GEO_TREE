@@ -12,14 +12,15 @@ import { OverflowMenu, Pagination, Table, Td, Th } from "@/components/ui/Navigat
 import { ConfirmDialog, Dialog } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
 import { useSearchBox, useUrlState } from "@/lib/hooks";
-import { formatDate, formatRelative, humanize } from "@/lib/format";
+import { formatDate, formatRelative } from "@/lib/format";
 
 const ROLE_TONES: Record<Role, Tone> = { SUPER_ADMIN: "forest", ADMIN: "green", FIELD_TESTER: "sky" };
 const ROLE_HELP: Record<Role, string> = {
   SUPER_ADMIN: "Everything, including managing administrators",
-  ADMIN: "Field records, tags, classifier, assessments, Field Tester accounts",
-  FIELD_TESTER: "Android field app only",
+  ADMIN: "Field records, tags, classifier, assessments, and User accounts",
+  FIELD_TESTER: "GEO Tree field app access",
 };
+const ROLE_LABELS: Record<Role, string> = { SUPER_ADMIN: "Super Admin", ADMIN: "Admin", FIELD_TESTER: "User" };
 const MIN_PASSWORD = 10;
 
 function assignableRoles(actorRole: Role | null): Role[] {
@@ -113,7 +114,7 @@ function UserDialog({ open, user, onClose }: { open: boolean; user: User | null;
           {(p) => (
             <Select {...p} value={role} onChange={(e) => setRole(e.target.value as Role)} disabled={user?.isSelf || roles.length === 1}>
               {Array.from(new Set([...roles, ...(user ? [user.role] : [])])).map((r) => (
-                <option key={r} value={r} disabled={!roles.includes(r)}>{humanize(r)}</option>
+                <option key={r} value={r} disabled={!roles.includes(r)}>{ROLE_LABELS[r]}</option>
               ))}
             </Select>
           )}
@@ -180,7 +181,7 @@ function ResetDialog({ user, onClose }: { user: User | null; onClose: () => void
 
 export function UsersPage() {
   const { user: actor } = useAuth();
-  const [state, update] = useUrlState({ q: "", role: "", status: "", page: "1", pageSize: "25" });
+  const [state, update] = useUrlState({ q: "", role: "", status: "", page: "1", pageSize: "10" });
   const [search, setSearch] = useSearchBox(state.q, (q) => update({ q }));
   const users = useUsers({ q: state.q, role: state.role, status: state.status, page: Number(state.page), pageSize: Number(state.pageSize) });
   const setStatus = useUpdateUser();
@@ -204,7 +205,7 @@ export function UsersPage() {
       <PageHeader
         eyebrow="Administration"
         title="Users"
-        description={actor?.role === "SUPER_ADMIN" ? "Manage administrator and Field Tester accounts." : "Admins manage Field Tester accounts; administrator accounts are managed by a Super Admin."}
+        description={actor?.role === "SUPER_ADMIN" ? "Manage administrator and User accounts." : "Admins manage User accounts; administrator accounts are managed by a Super Admin."}
         actions={<Button variant="primary" icon={Plus} onClick={() => setEditing({ open: true, user: null })}>New account</Button>}
       />
       <Card>
@@ -215,7 +216,7 @@ export function UsersPage() {
               <option value="">All roles</option>
               <option value="SUPER_ADMIN">Super Admin</option>
               <option value="ADMIN">Admin</option>
-              <option value="FIELD_TESTER">Field Tester</option>
+              <option value="FIELD_TESTER">User</option>
             </Select>
             <Select aria-label="Filter by status" value={state.status} onChange={(e) => update({ status: e.target.value })} className="sm:w-40">
               <option value="">Any status</option>
@@ -252,7 +253,7 @@ export function UsersPage() {
                     </Td>
                     <Td>
                       <div className="flex flex-wrap gap-1">
-                        <Badge tone={ROLE_TONES[u.role]}>{u.role === "SUPER_ADMIN" ? <ShieldCheck className="h-3 w-3" aria-hidden /> : null}{humanize(u.role)}</Badge>
+                        <Badge tone={ROLE_TONES[u.role]}>{u.role === "SUPER_ADMIN" ? <ShieldCheck className="h-3 w-3" aria-hidden /> : null}{ROLE_LABELS[u.role]}</Badge>
                         {!u.roleAssigned ? <Badge tone="neutral">Legacy (no role)</Badge> : null}
                         {u.temporary ? <Badge tone="amber">Temporary</Badge> : null}
                       </div>
@@ -286,9 +287,6 @@ export function UsersPage() {
           </>
         )}
       </Card>
-      <Notice tone="sky" icon={KeyRound} title="Password resets are admin-assisted">
-        There is no email reset system. An administrator sets a new password here and passes it to the user privately; their old sessions end at once.
-      </Notice>
       <UserDialog open={editing.open} user={editing.user} onClose={() => setEditing({ open: false, user: null })} />
       <ResetDialog user={resetting} onClose={() => setResetting(null)} />
       <ConfirmDialog

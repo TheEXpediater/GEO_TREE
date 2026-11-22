@@ -14,6 +14,7 @@ import type {
   EvidenceResponse,
   JobView,
   MapTreesResponse,
+  OfflineMapStatus,
   MobileOverview,
   ModelProfile,
   ModelStatus,
@@ -267,7 +268,7 @@ export function useModelStatus(poll = false) {
   });
 }
 
-export function useModelVersions(query: { page: number; pageSize: number } = { page: 1, pageSize: 25 }) {
+export function useModelVersions(query: { page: number; pageSize: number } = { page: 1, pageSize: 10 }) {
   return useQuery({ queryKey: ["model-versions", query], queryFn: ({ signal }) => request<Page<ModelView>>(`${ADMIN}/ai/models`, { query, signal }), retry: false, placeholderData: keepPreviousData });
 }
 
@@ -286,7 +287,7 @@ export function useAllModelVersions() {
   });
 }
 
-export function useJobs(query: { page: number; pageSize: number } = { page: 1, pageSize: 25 }) {
+export function useJobs(query: { page: number; pageSize: number } = { page: 1, pageSize: 10 }) {
   return useQuery({ queryKey: ["jobs", query], queryFn: ({ signal }) => request<Page<JobView>>(`${ADMIN}/ai/jobs`, { query, signal }), retry: false, placeholderData: keepPreviousData });
 }
 
@@ -304,6 +305,14 @@ export function useMapTrees(query: Query) {
     queryKey: ["map-trees", query],
     queryFn: ({ signal }) => request<MapTreesResponse>(`${ADMIN}/map/trees`, { query, signal }),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useOfflineMap() {
+  return useQuery({
+    queryKey: ["offline-map-package"],
+    queryFn: ({ signal }) => request<OfflineMapStatus>(`${ADMIN}/map/offline`, { signal }),
+    retry: false,
   });
 }
 

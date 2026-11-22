@@ -1,16 +1,13 @@
 import {
   Activity,
-  BrainCircuit,
   ChevronRight,
   Images,
-  Layers,
   LayoutDashboard,
   LogOut,
   Map as MapIcon,
   Menu,
-  ScanSearch,
   Smartphone,
-  Tags,
+  Cpu,
   TreePine,
   Users,
   X,
@@ -32,33 +29,15 @@ interface NavItem {
   match?: (pathname: string) => boolean;
 }
 
-export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
-  { label: "Overview", items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard }] },
-  {
-    label: "Field data",
-    items: [
-      { to: "/trees", label: "Tree Records", icon: TreePine, match: (p) => p.startsWith("/trees") && !p.startsWith("/trees/map") },
-      { to: "/trees/map", label: "Field Map", icon: MapIcon, match: (p) => p.startsWith("/trees/map") || p.startsWith("/field-evidence/map") },
-      { to: "/assessments", label: "Leaf Assessments", icon: ScanSearch },
-      { to: "/images", label: "Images", icon: Images },
-      { to: "/tags", label: "Tags", icon: Tags },
-    ],
-  },
-  {
-    label: "Leaf classifier",
-    items: [
-      { to: "/classifiers", label: "Classifiers", icon: Layers },
-      { to: "/models", label: "Models & Training", icon: BrainCircuit },
-    ],
-  },
-  {
-    label: "Administration",
-    items: [
-      { to: "/mobile", label: "Settings", icon: Smartphone },
-      { to: "/users", label: "Users", icon: Users },
-      { to: "/activity", label: "Activity Log", icon: Activity },
-    ],
-  },
+export const NAV_ITEMS: NavItem[] = [
+  { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/trees", label: "Tree Records", icon: TreePine, match: (p) => p.startsWith("/trees") && !p.startsWith("/trees/map") },
+  { to: "/trees/map", label: "Field Map", icon: MapIcon, match: (p) => p.startsWith("/trees/map") || p.startsWith("/field-evidence/map") },
+  { to: "/images", label: "Images", icon: Images },
+  { to: "/ai-model", label: "AI Model", icon: Cpu, match: (p) => p.startsWith("/ai-model") || p.startsWith("/classifiers/") },
+  { to: "/mobile", label: "APK Settings", icon: Smartphone },
+  { to: "/users", label: "Users", icon: Users },
+  { to: "/activity", label: "Activity Log", icon: Activity },
 ];
 
 const TITLES: Array<[RegExp, string, string?]> = [
@@ -69,18 +48,16 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/trees/, "Tree Records"],
   [/^\/assessments/, "Leaf Assessments"],
   [/^\/images/, "Images"],
-  [/^\/tags/, "Tags"],
-  [/^\/classifiers\/[^/]+/, "Training Images", "/classifiers"],
-  [/^\/classifiers/, "Classifiers"],
-  [/^\/models/, "Models & Training"],
-  [/^\/mobile/, "Settings"],
+  [/^\/ai-model/, "AI Model"],
+  [/^\/classifiers\/[^/]+/, "Training Images", "/ai-model"],
+  [/^\/mobile/, "APK Settings"],
   [/^\/users/, "Users"],
   [/^\/activity/, "Activity Log"],
 ];
 
 function useCrumbs(pathname: string): Array<{ label: string; to?: string }> {
   const match = TITLES.find(([pattern]) => pattern.test(pathname));
-  if (!match) return [{ label: "Vane" }];
+  if (!match) return [{ label: "VANE" }];
   const [, title, parent] = match;
   if (!parent) return [{ label: title }];
   const parentTitle = TITLES.find(([pattern]) => pattern.test(parent))?.[1] ?? "";
@@ -89,14 +66,10 @@ function useCrumbs(pathname: string): Array<{ label: string; to?: string }> {
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname } = useLocation();
-  const groups = NAV_GROUPS;
   return (
-    <nav aria-label="Main" className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-      {groups.map((group) => (
-        <div key={group.label}>
-          <p className="px-3 text-2xs font-semibold uppercase tracking-[0.14em] text-cream/45">{group.label}</p>
-          <ul className="mt-2 space-y-0.5">
-            {group.items.map((item) => (
+    <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-5">
+          <ul className="space-y-1">
+            {NAV_ITEMS.map((item) => (
               <li key={item.to}>
                 <NavLink
                   to={item.to}
@@ -125,8 +98,6 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               </li>
             ))}
           </ul>
-        </div>
-      ))}
     </nav>
   );
 }
@@ -162,9 +133,9 @@ function AccountFooter() {
 function Sidebar({ onNavigate, footer = true }: { onNavigate?: () => void; footer?: boolean }) {
   return (
     <div className="flex h-full flex-col bg-forest">
-      <div className="flex h-16 items-center px-5">
-        <Link to="/" onClick={onNavigate} className="rounded-lg focus-visible:outline-cream" aria-label="Vane dashboard">
-          <Wordmark inverse />
+      <div className="flex h-32 items-center justify-center px-4">
+        <Link to="/" onClick={onNavigate} className="rounded-lg focus-visible:outline-cream" aria-label="VANE dashboard">
+          <Wordmark inverse className="w-44" />
         </Link>
       </div>
       <SidebarNav onNavigate={onNavigate} />
@@ -181,7 +152,7 @@ export function AppShell() {
 
   useEffect(() => setMobileOpen(false), [location.pathname]);
   useEffect(() => {
-    document.title = `${crumbs[crumbs.length - 1].label} · Vane`;
+    document.title = `${crumbs[crumbs.length - 1].label} · VANE — Smart Tamarind Care`;
   }, [crumbs]);
 
   return (
@@ -224,7 +195,7 @@ export function AppShell() {
             </button>
             <nav aria-label="Breadcrumb" className="min-w-0 flex-1">
               <ol className="flex items-center gap-1.5 text-sm">
-                <li className="hidden text-ink-faint sm:block">Vane</li>
+                <li className="hidden text-ink-faint sm:block">VANE</li>
                 {crumbs.map((crumb, index) => (
                   <li key={crumb.label} className="flex min-w-0 items-center gap-1.5">
                     <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 text-ink-faint", index === 0 && "hidden sm:block")} aria-hidden />

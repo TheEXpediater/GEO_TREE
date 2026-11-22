@@ -40,8 +40,9 @@ if (Test-Path -LiteralPath $signingProperties) {
     Write-Warning "External release signing properties were not found; console and training work, but release APK builds will fail validation."
 }
 
-& $docker.Source compose up -d --build
+$composeFiles = @('-f', 'compose.yaml', '-f', 'compose.dev.yaml')
+& $docker.Source compose @composeFiles up -d mongodb backend web apk-builder
 if ($LASTEXITCODE -ne 0) { throw "Docker Compose failed to start the local model console." }
-Write-Host "GEO Tree local model console: http://localhost:5173"
-$mongoBinding = & $docker.Source compose port mongodb 27017 2>$null
+Write-Host "VANE Docker development: http://127.0.0.1:5173"
+$mongoBinding = & $docker.Source compose @composeFiles port mongodb 27017 2>$null
 Write-Host "Local API: http://localhost:8000 | Local MongoDB: $mongoBinding"

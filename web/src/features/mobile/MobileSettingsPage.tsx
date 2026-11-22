@@ -16,12 +16,12 @@ export function MobileSettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-          eyebrow="Administration"
-          title="Settings"
-        description="Manage Android APK releases and review registered leaf model versions."
+          eyebrow="Application distribution"
+          title="APK Settings"
+        description="Manage APK releases and distribution information."
       />
       <Tabs<Section>
-        label="Mobile Settings sections"
+        label="APK Settings sections"
         value={tab}
         onChange={(next) => setState({ tab: next })}
         items={[

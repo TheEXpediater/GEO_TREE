@@ -111,7 +111,7 @@ function ModelCard({ model }: { model: Dashboard["model"] }) {
             </ul>
           </div>
         ) : null}
-        <Link to="/models" className="inline-flex items-center gap-1 text-sm font-medium text-forest hover:underline">
+        <Link to="/ai-model?tab=models" className="inline-flex items-center gap-1 text-sm font-medium text-forest hover:underline">
           Models &amp; training <ArrowRight className="h-3.5 w-3.5" aria-hidden />
         </Link>
       </div>
@@ -144,7 +144,7 @@ function DashboardBody({ data }: { data: Dashboard }) {
           detail={<>{formatCount(trees.registeredLast7Days)} in the last 7 days{trees.archived ? ` · ${formatCount(trees.archived)} archived` : ""}</>} />
         <Metric icon={ScanSearch} label="Leaf assessment records" value={formatCount(assessments.total)} to="/assessments"
           detail={<>{formatCount(classified)} classified · {formatCount(assessments.byStatus.FAILED ?? 0)} failed attempts</>} />
-        <Metric icon={Layers} label="Classifier training images" value={formatCount(images.training.total)} to="/classifiers"
+        <Metric icon={Layers} label="Classifier training images" value={formatCount(images.training.total)} to="/ai-model?tab=classifier"
           detail={`${images.training.byClass.length} classes`} />
         <Metric icon={Users} label="Active accounts" value={formatCount(users.active)} to="/users"
           detail={<>{formatCount(users.byRole.FIELD_TESTER)} field testers{users.suspended ? ` · ${formatCount(users.suspended)} suspended` : ""}</>} />
@@ -196,8 +196,8 @@ function DashboardBody({ data }: { data: Dashboard }) {
           <dl className="divide-y divide-line">
             {[
               { icon: Camera, label: "Tree registration photos", value: images.treeRegistration, to: "/images?tab=registration" },
-              { icon: Layers, label: "Classifier training images", value: images.training.total, to: "/images?tab=training" },
-              { icon: ScanSearch, label: "Assessment evidence photos", value: images.assessmentEvidence, to: "/images?tab=evidence" },
+              { icon: Layers, label: "Classifier training images", value: images.training.total, to: "/ai-model?tab=classifier" },
+              { icon: ScanSearch, label: "Leaf assessment history photos", value: images.assessmentEvidence, to: "/images?tab=evidence" },
             ].map((row) => (
               <Link key={row.label} to={row.to} className="flex items-center justify-between gap-3 px-5 py-3 transition-colors hover:bg-cream">
                 <dt className="flex items-center gap-2.5 text-sm text-ink-muted">

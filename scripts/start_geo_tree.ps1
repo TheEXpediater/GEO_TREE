@@ -80,10 +80,14 @@ if ((Test-Path -LiteralPath $webDir) -and (Get-Command npm -ErrorAction Silently
     Write-Host '  ! Node.js not found: the web administration is not built (the API and Android app still work).' -ForegroundColor Yellow
 }
 
-# 4. Start services. Named volumes (geo_tree_mongodb_data, geo_tree_uploads, geo_tree_ai_data) are reused, never removed.
-#    The first build also installs CPU PyTorch for leaf assessment (a few minutes, once).
-Write-Step 'docker compose up -d --build'
-cmd /c 'docker compose up -d --build'
+# 4. Rebuild only the API image so it embeds the web_dist produced above. Reuse MongoDB and
+#    the APK builder images; named data volumes (database, uploads and AI data) remain attached.
+Write-Step 'docker compose build backend'
+cmd /c 'docker compose build backend'
+if ($LASTEXITCODE -ne 0) { Stop-WithError 'The backend image build failed. See the output above.' }
+
+Write-Step 'docker compose up -d mongodb backend apk-builder'
+cmd /c 'docker compose up -d mongodb backend apk-builder'
 if ($LASTEXITCODE -ne 0) {
     Stop-WithError 'docker compose up failed. See the output above.'
 }

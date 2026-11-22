@@ -5,7 +5,7 @@ import { downloadProtectedFile } from "@/api/client";
 import { useLocalApkBuilds, useLocalModelVersions, useLocalReleases, usePrepareLocalApk } from "@/api/hooks";
 import type { LocalApkBuild, LocalModelVersion, LocalRelease } from "@/api/hooks";
 import { Button } from "@/components/ui/Button";
-import { Card, CardHeader, DataItem, EmptyState, ErrorState, Notice, Skeleton, errorMessage } from "@/components/ui/Display";
+import { Card, CardHeader, DataItem, EmptyState, ErrorState, Notice, Spinner, errorMessage } from "@/components/ui/Display";
 import { Field, Select } from "@/components/ui/Form";
 import { Dialog } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
@@ -70,14 +70,14 @@ export function ReleaseTab() {
     }
   }
 
-  if (models.isLoading || releases.isLoading) return <Skeleton className="h-72" />;
+  if (models.isLoading || releases.isLoading) return <div className="flex min-h-72 flex-col items-center justify-center gap-3 rounded-xl border border-line bg-surface" role="status"><Spinner label={models.isLoading ? "Loading APK settings..." : "Loading release information..."} /></div>;
   if (models.error) return <ErrorState error={models.error} onRetry={() => models.refetch()} />;
   if (releases.error) return <ErrorState error={releases.error} onRetry={() => releases.refetch()} />;
 
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader icon={Smartphone} title="Android APK Releases" description="Download a verified release or prepare one with a selected compatible model." />
+        <CardHeader icon={Smartphone} title="APK releases" description="Manage GEO Tree APK releases and distribution." />
         {androidRelease ? (
           <div className="grid gap-4 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <div>
@@ -87,7 +87,7 @@ export function ReleaseTab() {
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" icon={Download} onClick={() => void downloadRelease(androidRelease, false)}>Download APK</Button>
               {androidRelease.zipSha256 ? <Button variant="secondary" icon={Archive} onClick={() => void downloadRelease(androidRelease, true)}>Download ZIP</Button> : null}
-              <Button variant="primary" icon={PackageCheck} disabled={busy || eligible.length === 0} onClick={() => setConfirmOpen(true)}>Create APK</Button>
+              <Button variant="primary" icon={PackageCheck} disabled={busy || eligible.length === 0} onClick={() => setConfirmOpen(true)}>Prepare APK</Button>
             </div>
             <dl className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:grid-cols-4">
               <DataItem label="App version">{androidRelease.appVersion}</DataItem>
@@ -104,18 +104,19 @@ export function ReleaseTab() {
           <div className="p-5">
             <EmptyState icon={PackageCheck} title="No verified APK release yet" description="The registered Android baseline will appear here after its signed APK is stored and verified." />
             <div className="mt-4 flex justify-center">
-              <Button variant="primary" icon={PackageCheck} disabled={busy || eligible.length === 0} onClick={() => setConfirmOpen(true)}>Create APK</Button>
+              <Button variant="primary" icon={PackageCheck} disabled={busy || eligible.length === 0} onClick={() => setConfirmOpen(true)}>Prepare APK</Button>
             </div>
           </div>
         )}
       </Card>
 
       {selectedBuild?.status === "QUEUED" || selectedBuild?.status === "RUNNING" ? (
-        <Notice tone="sky" title="Preparing APK release">The signed Android release build is running. This page refreshes the build history while it runs.</Notice>
+        <div className="flex min-h-24 items-center justify-center rounded-xl border border-line bg-surface" role="status"><Spinner label="Preparing APK information..." /></div>
       ) : null}
       {selectedBuild?.status === "FAILED" ? (
-        <Notice tone="red" title="APK preparation failed">{selectedBuild.error || "The release build failed."} Choose Create APK to review the inputs and retry.</Notice>
+        <Notice tone="red" title="APK preparation failed">{selectedBuild.error || "The release build failed."} Choose Prepare APK to review the inputs and retry.</Notice>
       ) : null}
+      {builds.isLoading ? <div className="flex min-h-20 items-center justify-center" role="status"><Spinner label="Checking APK status..." /></div> : null}
       {builds.error ? <ErrorState error={builds.error} onRetry={() => builds.refetch()} /> : null}
 
       {releaseRows.length > 1 ? (
@@ -132,8 +133,8 @@ export function ReleaseTab() {
         </Card>
       ) : null}
 
-      <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Create APK release" description="Review the selected model and release inputs before starting a build." size="lg" footer={(
-        <><Button variant="secondary" disabled={prepare.isPending} onClick={() => setConfirmOpen(false)}>Cancel</Button><Button variant="primary" loading={prepare.isPending} disabled={selected === null} onClick={() => void confirmBuild()}>Confirm and Create APK</Button></>
+      <Dialog open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Prepare APK release" description="Review the selected model and release inputs before starting a build." size="lg" footer={(
+        <><Button variant="secondary" disabled={prepare.isPending} onClick={() => setConfirmOpen(false)}>Cancel</Button><Button variant="primary" loading={prepare.isPending} disabled={selected === null} onClick={() => void confirmBuild()}>Confirm and Prepare APK</Button></>
       )}>
         <div className="space-y-5">
           <section aria-labelledby="select-model-version">

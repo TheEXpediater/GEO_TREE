@@ -59,15 +59,15 @@ describe("Vane Settings", () => {
       "POST /api/v1/local-model-console/apk-builds": { id: "baseline-15", modelVersion: 15, status: "COMPLETE", createdAt: "2026-11-07T00:00:00Z" },
     });
     renderPage();
-    expect(await screen.findByRole("heading", { name: "Android APK Releases" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "APK releases" })).toBeInTheDocument();
     expect(screen.getByText("Baseline release")).toBeInTheDocument();
     expect(screen.getByText(/com\.geotree\.app · version code 16/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Create APK" }));
-    expect(await screen.findByRole("dialog", { name: "Create APK release" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Prepare APK" }));
+    expect(await screen.findByRole("dialog", { name: "Prepare APK release" })).toBeInTheDocument();
     expect(screen.getByLabelText("Model version")).toHaveValue("15");
     expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
     fireEvent.change(screen.getByLabelText("Output format"), { target: { value: "ZIP" } });
-    fireEvent.click(screen.getByRole("button", { name: "Confirm and Create APK" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and Prepare APK" }));
     await waitFor(() => expect(fetch.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true));
     expect(JSON.parse(String(fetch.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body))).toEqual({ modelVersion: 15, outputFormat: "ZIP" });
   });

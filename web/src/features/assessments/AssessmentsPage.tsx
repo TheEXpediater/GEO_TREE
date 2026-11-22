@@ -54,7 +54,7 @@ export function AssessmentDrawer({ item, onClose }: { item: Assessment | null; o
 
 export function AssessmentsPage() {
   const navigate = useNavigate();
-  const [state, update] = useUrlState({ q: "", tree: "", status: "", className: "", from: "", to: "", page: "1", pageSize: "25" });
+  const [state, update] = useUrlState({ q: "", tree: "", status: "", className: "", from: "", to: "", page: "1", pageSize: "10" });
   const [search, setSearch] = useSearchBox(state.q, (q) => update({ q }));
   const facets = useAssessmentFacets();
   const [selected, setSelected] = useState<Assessment | null>(null);

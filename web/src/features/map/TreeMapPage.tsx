@@ -1,19 +1,19 @@
-import { ChevronRight, MapPin, MapPinOff, ScanSearch, X } from "lucide-react";
+import { ChevronRight, MapPin, MapPinOff, ScanSearch, X, TreePine, Smartphone } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { useMapTrees, useTags } from "@/api/hooks";
+import { useMapTrees, useOfflineMap } from "@/api/hooks";
 import type { MapTree, MapTreesResponse } from "@/api/types";
 import { AuthImage } from "@/components/AuthImage";
+import { AuthenticatedOfflineMap } from "@/components/map/AuthenticatedOfflineMap";
 import { LeafletMap, type MapMarker } from "@/components/map/LeafletMap";
 import { Badge, DataItem, ErrorState, PageHeader, Spinner } from "@/components/ui/Display";
 import { IconButton } from "@/components/ui/Button";
-import { SearchInput, Select } from "@/components/ui/Form";
-import { Segmented } from "@/components/ui/Navigation";
+import { SearchInput } from "@/components/ui/Form";
+import { Segmented, Tabs } from "@/components/ui/Navigation";
 import { useSearchBox, useUrlState } from "@/lib/hooks";
 import { formatCoordinate, formatCount, formatDateTime, formatPercent } from "@/lib/format";
 
-import { TagChip } from "../tags/TagChip";
 import { AccuracyBadge } from "../trees/TreesPage";
 import { BackLink, MapLayout, MapLegend, MapOverlay, NoGpsNote } from "./MapParts";
 
@@ -37,7 +37,6 @@ function TreeDetail({ tree, onClose }: { tree: MapTree; onClose: () => void }) {
           <h2 className="mt-0.5 font-mono text-lg font-semibold text-forest">{tree.treeCode}</h2>
           <div className="mt-1 flex flex-wrap gap-1">
             {tree.archived ? <Badge tone="neutral">Archived</Badge> : <Badge tone="green" dot>Active</Badge>}
-            {tree.tags.map((tag) => <TagChip key={tag.id} tag={tag} />)}
           </div>
         </div>
         <IconButton icon={X} label="Close tree details" size="sm" onClick={onClose} />
@@ -113,14 +112,13 @@ function TreeList({ data, onSelect }: { data: MapTreesResponse; onSelect: (id: s
 }
 
 export function TreeMapPage() {
-  const [state, update] = useUrlState({ status: "active", tag: "", q: "", focus: "" });
+  const [state, update] = useUrlState({ status: "active", q: "", focus: "", tab: "tree" });
   const [search, setSearch] = useSearchBox(state.q, (q) => update({ q }, false));
-  const tags = useTags();
-  const map = useMapTrees({ status: state.status, tagId: state.tag, q: state.q });
+  const map = useMapTrees({ status: state.status, q: state.q });
   const markers = useMemo(() => treeMarkers(map.data?.items ?? []), [map.data]);
   const selected = map.data?.items.find((t) => t.id === state.focus) ?? null;
   const select = (id: string | null) => update({ focus: id ?? "" }, false);
-  const filterKey = `${state.status}|${state.tag}|${state.q}|${map.data?.placed ?? -1}`;
+  const filterKey = `${state.status}|${state.q}|${map.data?.placed ?? -1}`;
 
   return (
     <div className="space-y-4">
@@ -130,6 +128,8 @@ export function TreeMapPage() {
         title="Tree map"
         description="Every tree with valid GPS from the field app, at the position it was geotagged. Select a marker for details."
       />
+      <Tabs label="Field map views" value={state.tab === "offline" ? "offline" : "tree"} onChange={(tab) => update({ tab }, false)} items={[{ id: "tree", label: "Tree Map", icon: TreePine }, { id: "offline", label: "Mobile Offline Map", icon: Smartphone }]} />
+      {state.tab === "offline" ? <OfflineMapPackage /> : <>
       <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 shadow-card lg:flex-row lg:items-center">
         <SearchInput className="lg:w-64" label="Search by Tree Code" placeholder="Search Tree Code…" value={search} onChange={setSearch} />
         <Segmented
@@ -138,10 +138,6 @@ export function TreeMapPage() {
           onChange={(status) => update({ status, focus: "" }, false)}
           options={[{ id: "active", label: "Active" }, { id: "archived", label: "Archived" }, { id: "all", label: "All" }]}
         />
-        <Select aria-label="Filter by tag" value={state.tag} onChange={(e) => update({ tag: e.target.value, focus: "" }, false)} className="lg:w-44">
-          <option value="">All tags</option>
-          {(tags.data?.items ?? []).map((tag) => <option key={tag.id} value={tag.id}>{tag.name}</option>)}
-        </Select>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 lg:ml-auto" aria-live="polite">
           <span className="num text-[13px] font-medium text-ink" data-testid="map-count">
             {map.data ? `${formatCount(map.data.placed)} tree${map.data.placed === 1 ? "" : "s"} on the map` : "Loading…"}
@@ -175,6 +171,49 @@ export function TreeMapPage() {
           }
         />
       )}
+      </>}
+    </div>
+  );
+}
+
+function OfflineMapPackage() {
+  const offline = useOfflineMap();
+  const [tileError, setTileError] = useState<unknown>(null);
+  const metadata = offline.data?.metadata;
+  const apiError = offline.error;
+  const errorCode = apiError instanceof Error && "code" in apiError ? String(apiError.code) : "";
+  const missing = errorCode === "OFFLINE_MAP_MISSING";
+  const invalid = errorCode.startsWith("OFFLINE_MAP_") && !missing;
+
+  return (
+    <div className="space-y-3">
+      {offline.isLoading ? (
+        <div className="flex min-h-28 items-center justify-center text-sm text-ink-muted" role="status"><Spinner label="Loading offline map..." /></div>
+      ) : missing ? (
+        <div className="m-5 rounded-lg border border-amber/30 bg-amber-soft/50 p-4 text-sm" role="status">
+          <p className="font-semibold text-ink">Offline map package is not mounted</p>
+          <p className="mt-1 text-ink-muted">The offline map is unavailable on this server. Please try again later or contact support.</p>
+        </div>
+      ) : invalid ? (
+        <div className="m-5 rounded-lg border border-red/30 bg-red-soft/50 p-4 text-sm" role="alert">
+          <p className="font-semibold text-ink">Offline map package is invalid or unsupported</p>
+          <p className="mt-1 text-ink-muted">The offline map package could not be opened. No online map is being shown.</p>
+        </div>
+      ) : apiError ? (
+        <div className="p-5"><ErrorState error={apiError} onRetry={() => offline.refetch()} /></div>
+      ) : metadata ? (
+        <>
+          <div className="grid gap-3 rounded-xl border border-line bg-surface p-4 shadow-card sm:grid-cols-2 sm:p-5">
+            <div><p className="text-xs font-medium uppercase tracking-wide text-ink-faint">Coverage</p><p className="mt-1 text-sm font-semibold text-ink">{metadata.min_latitude.toFixed(3)}° to {metadata.max_latitude.toFixed(3)}° N, {metadata.min_longitude.toFixed(3)}° to {metadata.max_longitude.toFixed(3)}° E</p></div>
+            <div><p className="text-xs font-medium uppercase tracking-wide text-ink-faint">Map size</p><p className="mt-1 text-sm font-semibold text-ink">{(metadata.bytes / 1_000_000).toFixed(2)} MB</p></div>
+            <p className="text-sm leading-relaxed text-ink-muted sm:col-span-2">This offline map covers PSAU and Magalang, showing local roads and nearby places even without an internet connection.</p>
+          </div>
+          <div className="h-[calc(100vh-19rem)] min-h-[400px] overflow-hidden rounded-xl border border-line bg-surface shadow-card">
+            <AuthenticatedOfflineMap metadata={metadata} onTileError={setTileError} />
+          </div>
+          {tileError ? <p className="text-sm text-amber" role="status">Some map tiles could not be loaded from the offline package.</p> : null}
+        </>
+      ) : null}
     </div>
   );
 }

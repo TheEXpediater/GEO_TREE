@@ -21,7 +21,7 @@ function iconFor(action: string): LucideIcon {
 }
 
 export function ActivityPage() {
-  const [state, update] = useUrlState({ action: "", actor: "", page: "1", pageSize: "30" });
+  const [state, update] = useUrlState({ action: "", actor: "", page: "1", pageSize: "10" });
   const [actor, setActor] = useSearchBox(state.actor, (value) => update({ actor: value }));
   const activity = useActivity({ action: state.action, actor: state.actor, page: Number(state.page), pageSize: Number(state.pageSize) });
 

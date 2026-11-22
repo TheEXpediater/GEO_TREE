@@ -127,8 +127,8 @@ export function ClassImagesPage() {
 
   return (
     <div className="space-y-6">
-      <Link to="/classifiers" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted hover:text-ink">
-        <ArrowLeft className="h-4 w-4" aria-hidden /> All classifiers
+      <Link to="/ai-model?tab=classifier" className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-muted hover:text-ink">
+        <ArrowLeft className="h-4 w-4" aria-hidden /> AI Model classifiers
       </Link>
       <PageHeader
         eyebrow="Training images"
@@ -155,7 +155,7 @@ export function ClassImagesPage() {
       />
       <input ref={input} type="file" multiple accept={ACCEPT} className="sr-only" tabIndex={-1} aria-hidden onChange={(e) => send(Array.from(e.target.files ?? []))} />
 
-      <Notice tone="sky">Uploads validate and register images only. Start training explicitly from Models &amp; Training.</Notice>
+      <Notice tone="sky">Uploads validate and register images only. Start training explicitly from AI Model → Models &amp; Training.</Notice>
 
       {state ? (
         <Card className="space-y-3 p-4" aria-live="polite">

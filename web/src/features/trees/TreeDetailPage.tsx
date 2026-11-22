@@ -1,9 +1,9 @@
-import { Archive, ArchiveRestore, Camera, Check, Map as MapIcon, MapPin, RotateCcw, Save, ScanSearch, Tags, Trash2, Upload } from "lucide-react";
+import { Archive, ArchiveRestore, Camera, Map as MapIcon, MapPin, RotateCcw, Save, ScanSearch, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
-import { useArchiveTree, useAssessments, useDeleteTreeImage, useReplaceTreeImage, useTags, useTree, useUpdateTree, type TreeEdit } from "@/api/hooks";
+import { useArchiveTree, useAssessments, useDeleteTreeImage, useReplaceTreeImage, useTree, useUpdateTree, type TreeEdit } from "@/api/hooks";
 import type { Tree } from "@/api/types";
 import { AuthImage } from "@/components/AuthImage";
 import { LeafletMap } from "@/components/map/LeafletMap";
@@ -12,10 +12,8 @@ import { Badge, Card, CardHeader, DataItem, EmptyState, ErrorState, Notice, Page
 import { Field, Input, Textarea } from "@/components/ui/Form";
 import { ConfirmDialog } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
-import { cn } from "@/lib/cn";
 import { formatCoordinate, formatDateTime, formatMeters, formatPercent, formatRelative } from "@/lib/format";
 
-import { TAG_SWATCHES } from "../tags/TagChip";
 import { AccuracyBadge } from "./TreesPage";
 
 const TREE_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
@@ -27,7 +25,6 @@ interface FormState {
   yearlyYield: string;
   fruitQuality: string;
   notes: string;
-  tagIds: string[];
 }
 
 function toForm(tree: Tree): FormState {
@@ -38,7 +35,6 @@ function toForm(tree: Tree): FormState {
     yearlyYield: tree.yearlyYield?.toString() ?? "",
     fruitQuality: tree.fruitQuality ?? "",
     notes: tree.notes ?? "",
-    tagIds: tree.tags.map((t) => t.id),
   };
 }
 
@@ -58,8 +54,6 @@ function diff(tree: Tree, form: FormState): { edit: TreeEdit; errors: Partial<Re
     const value = form[key].trim() || null;
     if (value !== tree[key]) edit[key] = value;
   }
-  const current = tree.tags.map((t) => t.id);
-  if (form.tagIds.length !== current.length || form.tagIds.some((id, i) => id !== current[i])) edit.tagIds = form.tagIds;
   return { edit, errors };
 }
 
@@ -252,7 +246,6 @@ function PhotoCard({ tree }: { tree: Tree }) {
 
 function MetadataCard({ tree }: { tree: Tree }) {
   const toast = useToast();
-  const tags = useTags();
   const save = useUpdateTree(tree.id);
   const [form, setForm] = useState<FormState>(() => toForm(tree));
   const [errors, setErrors] = useState<Partial<Record<keyof FormState, string>>>({});
@@ -277,7 +270,7 @@ function MetadataCard({ tree }: { tree: Tree }) {
     if (Object.keys(result.errors).length > 0 || Object.keys(result.edit).length === 0) return;
     try {
       await save.mutateAsync(result.edit);
-      toast.success("Tree record saved", result.edit.tagIds && Object.keys(result.edit).length === 1 ? undefined : "Field devices receive the change on their next sync.");
+      toast.success("Tree record saved", "Field devices receive the change on their next sync.");
     } catch (error) {
       if (error instanceof ApiError && error.code === "TREE_CODE_CONFLICT") setErrors({ treeCode: error.message });
       else toast.error("Couldn't save the tree", errorMessage(error));
@@ -286,7 +279,7 @@ function MetadataCard({ tree }: { tree: Tree }) {
 
   return (
     <Card>
-      <CardHeader icon={Tags} title="Details and tags" description="Descriptive data you can correct; changes are recorded in the activity log" />
+      <CardHeader icon={MapPin} title="Tree details" description="Descriptive data you can correct; changes are recorded in the activity log" />
       <form onSubmit={submit} className="space-y-4 p-5" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Tree Code" required error={errors.treeCode} hint="Unique across all trees">
@@ -308,35 +301,6 @@ function MetadataCard({ tree }: { tree: Tree }) {
         <Field label="Notes">
           {(p) => <Textarea {...p} value={form.notes} onChange={(e) => set("notes", e.target.value)} maxLength={2000} />}
         </Field>
-        <fieldset>
-          <legend className="text-[13px] font-medium text-ink">Tags</legend>
-          <p className="mt-0.5 text-[13px] text-ink-faint">Web-only labels for organising records. They are not the leaf-condition classes.</p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {tags.isLoading ? <Skeleton className="h-7 w-48" /> : null}
-            {(tags.data?.items ?? []).length === 0 && !tags.isLoading ? (
-              <p className="text-[13px] text-ink-muted">No tags yet. <Link to="/tags" className="font-medium text-forest hover:underline">Create tags</Link></p>
-            ) : null}
-            {(tags.data?.items ?? []).map((tag) => {
-              const selected = form.tagIds.includes(tag.id);
-              const swatch = TAG_SWATCHES[tag.color] ?? TAG_SWATCHES.moss;
-              return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => set("tagIds", selected ? form.tagIds.filter((id) => id !== tag.id) : [...form.tagIds, tag.id])}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-medium transition-colors",
-                    selected ? "border-forest bg-forest text-cream" : "border-line-strong bg-surface text-ink-muted hover:border-ink-faint hover:text-ink",
-                  )}
-                >
-                  {selected ? <Check className="h-3.5 w-3.5" aria-hidden /> : <span className={cn("h-2 w-2 rounded-full", swatch.dot)} aria-hidden />}
-                  {tag.name}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
         <div className="flex flex-col-reverse gap-2 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-end">
           {dirty ? <span className="text-[13px] text-amber sm:mr-auto">Unsaved changes</span> : null}
           <Button icon={RotateCcw} variant="ghost" disabled={!dirty || save.isPending} onClick={() => { setForm(toForm(tree)); setErrors({}); }}>
@@ -352,7 +316,7 @@ function MetadataCard({ tree }: { tree: Tree }) {
 }
 
 function HistoryCard({ tree }: { tree: Tree }) {
-  const history = useAssessments({ treeId: tree.id, pageSize: 50 });
+  const history = useAssessments({ treeId: tree.id, pageSize: 10 });
   const latest = history.data?.items.find((a) => a.status === "COMPLETED" || a.status === "UNCERTAIN");
   return (
     <Card>

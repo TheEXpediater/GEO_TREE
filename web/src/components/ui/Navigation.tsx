@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, MoreVertical, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { cn } from "@/lib/cn";
 import { formatCount } from "@/lib/format";
@@ -130,19 +131,40 @@ export interface MenuItem {
 
 export function OverflowMenu({ items, label }: { items: MenuItem[]; label: string }) {
   const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
   const menuId = useId();
   const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (!open) return;
-    buttons.current.find(Boolean)?.focus();
-    function onDown(event: MouseEvent) {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    function place() {
+      const rect = trigger.current?.getBoundingClientRect();
+      if (!rect) return;
+      const width = 192;
+      const height = menu.current?.offsetHeight ?? items.length * 40 + 8;
+      const left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8));
+      const below = rect.bottom + 4;
+      const top = below + height <= window.innerHeight - 8 ? below : Math.max(8, rect.top - height - 4);
+      setPosition({ top, left });
     }
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    buttons.current.find(Boolean)?.focus();
+    function onDown(event: PointerEvent) {
+      const target = event.target as Node;
+      if (!root.current?.contains(target) && !menu.current?.contains(target)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open, items.length]);
 
   function onKey(event: React.KeyboardEvent) {
     const list = buttons.current.filter((b): b is HTMLButtonElement => Boolean(b) && !b!.disabled);
@@ -162,6 +184,7 @@ export function OverflowMenu({ items, label }: { items: MenuItem[]; label: strin
   return (
     <div ref={root} className="relative" onKeyDown={onKey}>
       <IconButton
+        ref={trigger}
         icon={MoreVertical}
         label={label}
         size="sm"
@@ -171,8 +194,8 @@ export function OverflowMenu({ items, label }: { items: MenuItem[]; label: strin
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
       />
-      {open ? (
-        <div id={menuId} role="menu" className="absolute right-0 z-30 mt-1 min-w-[12rem] animate-rise-in overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-raised">
+      {open ? createPortal(
+        <div ref={menu} id={menuId} role="menu" style={{ position: "fixed", top: position.top, left: position.left, width: 192 }} className="z-[80] animate-rise-in overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-raised">
           {items.map((item, index) => {
             const Icon = item.icon;
             return (
@@ -199,7 +222,7 @@ export function OverflowMenu({ items, label }: { items: MenuItem[]; label: strin
               </button>
             );
           })}
-        </div>
+        </div>, document.body,
       ) : null}
     </div>
   );

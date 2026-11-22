@@ -296,6 +296,34 @@ export interface MapTreesResponse {
   truncated: boolean;
 }
 
+export interface OfflineMapMetadata {
+  id: string;
+  name: string;
+  version: string;
+  file: string;
+  format: "mbtiles";
+  tile_encoding: string;
+  tile_pixels: number;
+  bytes: number;
+  sha256: string;
+  min_zoom: number;
+  max_zoom: number;
+  min_latitude: number;
+  max_latitude: number;
+  min_longitude: number;
+  max_longitude: number;
+  center_latitude: number;
+  center_longitude: number;
+  attribution: string;
+  source: string;
+}
+
+export interface OfflineMapStatus {
+  status: "ready";
+  metadata: OfflineMapMetadata;
+  tileCount: number;
+}
+
 export type EvidenceType = "REGISTRATION_PHOTO" | "LEAF_ASSESSMENT";
 
 export interface EvidenceItem {

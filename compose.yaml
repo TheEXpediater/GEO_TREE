@@ -34,6 +34,7 @@ services:
       MONGO_DATABASE: geo_tree
       JWT_SECRET: ${GEO_TREE_JWT_SECRET:-}
       UPLOAD_DIR: /app/uploads
+      OFFLINE_MAP_DIR: /app/offline_map
       # Tamarind leaf assessment (frozen DINOv2 + classifier head). See README "Leaf assessment (AI)".
       AI_ENABLED: "true"
       AI_DATA_DIR: /app/ai_data
@@ -67,31 +68,14 @@ services:
     volumes:
       # Read-only reference for the Android model currently checked into the Gradle asset tree.
       - ./android/app/src/main/assets/leaf_model:/app/bundled_model:ro
+      # The web offline map reads the exact Android MBTiles package without modifying it.
+      - ./android/app/src/main/assets/offline_map:/app/offline_map:ro
       - geo_tree_uploads:/app/uploads
       # Dataset images, cached DINOv2 features, model versions and the DINOv2 weight cache.
       - geo_tree_ai_data:/app/ai_data
       # Uploaded classifier dataset archives under review (Mobile Settings > Dataset).
       - geo_tree_dataset_archives:/app/datasets
       - geo_tree_model_console_data:/app/local_console_data
-
-  web:
-    build:
-      context: ./web
-      dockerfile: Dockerfile.local
-    container_name: geo-tree-web
-    restart: unless-stopped
-    depends_on:
-      backend:
-        condition: service_healthy
-    environment:
-      GEOTREE_API: http://backend:8000
-    ports:
-      - "127.0.0.1:${GEO_TREE_WEB_HOST_PORT:-5173}:5173"
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5173').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
 
   apk-builder:
     build:
