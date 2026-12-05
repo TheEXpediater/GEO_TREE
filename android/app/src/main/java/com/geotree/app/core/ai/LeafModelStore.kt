@@ -153,7 +153,7 @@ class LeafModelStore(
         }
         if (digest.digest().toHex() != expected || temporary.length() != manifest.backbone.bytes) {
             temporary.delete()
-            throw LeafModelUnavailable("The leaf model inside this app is damaged. Reinstall GEO Tree.")
+            throw LeafModelUnavailable("The leaf assessment files inside this app are damaged. Reinstall VANE.")
         }
         if (!temporary.renameTo(target)) {
             target.delete()
@@ -176,7 +176,7 @@ class LeafModelStore(
             throw LeafModelUnavailable("The leaf classifier is missing from this app build.", e)
         }
         val sha = sha256(bytes)
-        if (sha != manifest.head.sha256.lowercase()) throw LeafModelUnavailable("The leaf classifier inside this app is damaged. Reinstall GEO Tree.")
+        if (sha != manifest.head.sha256.lowercase()) throw LeafModelUnavailable("The leaf assessment files inside this app are damaged. Reinstall VANE.")
         val spec = runCatching { parseHead(bytes.decodeToString()) }.getOrElse {
             throw LeafModelUnavailable("The leaf classifier inside this app is unreadable.", it)
         }

@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   ChevronRight,
   Images,
   LayoutDashboard,
@@ -16,8 +17,10 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
-import { useAuth } from "@/auth/AuthContext";
+import { isSuperAdminRole, useAuth } from "@/auth/AuthContext";
 import { Wordmark } from "@/components/Logo";
+import { ContextualHelp } from "@/features/help/HelpOverlays";
+import { HelpProvider } from "@/features/help/HelpProvider";
 import { cn } from "@/lib/cn";
 import { humanize } from "@/lib/format";
 
@@ -27,6 +30,8 @@ interface NavItem {
   icon: LucideIcon;
   /** Overrides the default prefix match (e.g. Tree Records must not light up on the Tree map). */
   match?: (pathname: string) => boolean;
+  /** Privileged destinations are hidden from normal Admins as well as blocked by the API. */
+  superOnly?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -35,8 +40,8 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/trees/map", label: "Field Map", icon: MapIcon, match: (p) => p.startsWith("/trees/map") || p.startsWith("/field-evidence/map") },
   { to: "/images", label: "Images", icon: Images },
   { to: "/ai-model", label: "AI Model", icon: Cpu, match: (p) => p.startsWith("/ai-model") || p.startsWith("/classifiers/") },
-  { to: "/mobile", label: "APK Settings", icon: Smartphone },
-  { to: "/users", label: "Users", icon: Users },
+  { to: "/mobile", label: "APK Settings", icon: Smartphone, superOnly: true },
+  { to: "/users", label: "Users", icon: Users, superOnly: true },
   { to: "/activity", label: "Activity Log", icon: Activity },
 ];
 
@@ -53,6 +58,7 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/mobile/, "APK Settings"],
   [/^\/users/, "Users"],
   [/^\/activity/, "Activity Log"],
+  [/^\/help/, "Help Center"],
 ];
 
 function useCrumbs(pathname: string): Array<{ label: string; to?: string }> {
@@ -66,10 +72,12 @@ function useCrumbs(pathname: string): Array<{ label: string; to?: string }> {
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { pathname } = useLocation();
+  const { user } = useAuth();
+  const items = NAV_ITEMS.filter((item) => !item.superOnly || isSuperAdminRole(user?.role));
   return (
     <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-5">
           <ul className="space-y-1">
-            {NAV_ITEMS.map((item) => (
+            {items.map((item) => (
               <li key={item.to}>
                 <NavLink
                   to={item.to}
@@ -139,6 +147,11 @@ function Sidebar({ onNavigate, footer = true }: { onNavigate?: () => void; foote
         </Link>
       </div>
       <SidebarNav onNavigate={onNavigate} />
+      <div className="border-t border-cream/10 px-3 py-3">
+        <NavLink to="/help" onClick={onNavigate} className={({ isActive }) => cn("flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors", isActive ? "bg-cream/[0.12] text-cream" : "text-cream/70 hover:bg-cream/[0.06] hover:text-cream")}>
+          <BookOpen className="h-[18px] w-[18px] text-[#D8C08A]" aria-hidden />Help Center
+        </NavLink>
+      </div>
       {footer ? <AccountFooter /> : null}
     </div>
   );
@@ -156,6 +169,7 @@ export function AppShell() {
   }, [crumbs]);
 
   return (
+    <HelpProvider>
     <div className="min-h-screen bg-cream">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2 focus:shadow-raised">
         Skip to content
@@ -216,6 +230,7 @@ export function AppShell() {
                 </div>
               </div>
             ) : null}
+            <ContextualHelp />
           </div>
         </header>
         <main id="main" tabIndex={-1} className="mx-auto w-full max-w-[1400px] px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8">
@@ -223,6 +238,7 @@ export function AppShell() {
         </main>
       </div>
     </div>
+    </HelpProvider>
   );
 }
 

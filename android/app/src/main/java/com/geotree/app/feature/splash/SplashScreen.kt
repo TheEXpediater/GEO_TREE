@@ -1,6 +1,5 @@
 package com.geotree.app.feature.splash
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,18 +17,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.geotree.app.core.design.GeoColors
-import com.geotree.app.core.design.GeoTreeLogo
+import com.geotree.app.core.design.VaneMark
 import com.geotree.app.core.session.Session
 import com.geotree.app.core.session.SessionState
 import com.geotree.app.core.session.sessionState
@@ -37,18 +33,22 @@ import com.geotree.app.geoViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class SplashDestination { Login, Main }
+enum class SplashDestination { Login, LoginExpired, Main }
 
 /**
- * Startup routing. Only the locally stored session decides; the backend is never contacted,
- * so a signed-in user reaches the Dashboard with Wi-Fi, mobile data and the server all off.
- * An expired session still opens the Dashboard (local field work), with sync paused.
+ * Startup routing. Only the locally stored session decides; the backend is never contacted, so a
+ * signed-in user reaches the app with Wi-Fi, mobile data and the server all off.
+ *
+ * An expired session does not enter the app: it opens Login with the "session expired" notice.
+ * Local records are kept and never bypass the gate, and no token is treated as valid after expiry.
  */
 fun startDestination(state: SessionState): SplashDestination = when (state) {
     SessionState.NONE -> SplashDestination.Login
-    SessionState.VALID, SessionState.EXPIRED -> SplashDestination.Main
+    SessionState.VALID -> SplashDestination.Main
+    SessionState.EXPIRED -> SplashDestination.LoginExpired
 }
 
 data class SplashUiState(
@@ -66,6 +66,8 @@ class SplashViewModel(
     private val prepareApiClient: suspend () -> Unit,
     private val scheduleSync: () -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val monotonicClock: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    private val minimumVisibleMillis: Long = 3_000L,
 ) : ViewModel() {
     private val _state = MutableStateFlow(SplashUiState())
     val state: StateFlow<SplashUiState> = _state.asStateFlow()
@@ -77,6 +79,7 @@ class SplashViewModel(
     fun start() {
         _state.value = SplashUiState()
         viewModelScope.launch {
+            val visibleSince = monotonicClock()
             try {
                 _state.value = SplashUiState(step = "Opening field records…")
                 openLocalRecords()
@@ -91,6 +94,7 @@ class SplashViewModel(
                 // Offline-safe: the work waits for connectivity and a healthy backend. An expired
                 // session is not scheduled: sync would only be refused until the user signs in.
                 if (session == SessionState.VALID) scheduleSync()
+                delay((minimumVisibleMillis - (monotonicClock() - visibleSince)).coerceAtLeast(0L))
                 _state.value = SplashUiState(step = "Ready", destination = startDestination(session), sessionState = session)
             } catch (e: Exception) {
                 _state.value = SplashUiState(error = "Could not open local records: ${e.message}")
@@ -127,24 +131,15 @@ fun SplashScreen(onReady: (SplashDestination) -> Unit) {
         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("splash"),
         contentAlignment = Alignment.Center,
     ) {
-        ContourBackdrop()
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(32.dp)) {
-            GeoTreeLogo(size = 132.dp)
-            Spacer(Modifier.height(20.dp))
+            VaneMark(size = 96.dp)
+            Spacer(Modifier.height(12.dp))
             Text(
-                "GEO Tree",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                letterSpacing = 1.sp,
-            )
-            Text(
-                "FIELD MAPPING",
+                "Smart Tamarind Care",
                 style = MaterialTheme.typography.labelLarge,
-                color = GeoColors.Clay,
-                letterSpacing = 3.sp,
+                color = MaterialTheme.colorScheme.primary,
             )
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(32.dp))
             if (state.error == null) {
                 LinearProgressIndicator(modifier = Modifier.width(160.dp))
                 Spacer(Modifier.height(12.dp))
@@ -158,18 +153,6 @@ fun SplashScreen(onReady: (SplashDestination) -> Unit) {
                 )
                 TextButton(onClick = viewModel::start) { Text("Try again") }
             }
-        }
-    }
-}
-
-/** Faint survey contours: a restrained cartographic cue behind the brand. */
-@Composable
-private fun ContourBackdrop() {
-    val color = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
-    Canvas(Modifier.fillMaxSize()) {
-        val center = Offset(size.width * 0.5f, size.height * 0.42f)
-        for (i in 1..9) {
-            drawCircle(color, radius = i * size.minDimension * 0.09f, center = center, style = Stroke(width = 2f))
         }
     }
 }

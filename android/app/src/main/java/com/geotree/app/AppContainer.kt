@@ -19,6 +19,7 @@ import com.geotree.app.core.network.BackendConfig
 import com.geotree.app.core.network.BackendConnectionManager
 import com.geotree.app.core.network.NetworkMonitor
 import com.geotree.app.core.session.SessionStore
+import com.geotree.app.core.session.MobileOnboardingStore
 import com.geotree.app.core.sync.SyncEngine
 import com.geotree.app.core.sync.SyncPreferences
 import com.geotree.app.core.sync.SyncScheduler
@@ -55,6 +56,7 @@ class AppContainer(context: Context) {
 
     val database: GeoTreeDatabase by lazy { GeoTreeDatabase.build(appContext) }
     val sessionStore = SessionStore(preferences)
+    val onboardingStore = MobileOnboardingStore(preferences)
     val backendConfig = BackendConfig(preferences, BuildConfig.DEFAULT_BASE_URL)
     val apiProvider = ApiProvider(backendConfig, sessionStore::cachedAccessToken)
     val backendConnection = BackendConnectionManager(backendConfig, apiProvider)

@@ -27,6 +27,11 @@ export function isAdminRole(role: Role | null | undefined): boolean {
   return role === "SUPER_ADMIN" || role === "ADMIN";
 }
 
+/** Account management, APK settings and model retraining are Super Admin only. */
+export function isSuperAdminRole(role: Role | null | undefined): boolean {
+  return role === "SUPER_ADMIN";
+}
+
 function toUser(session: StoredSession | null): CurrentUser | null {
   if (!session) return null;
   return { email: session.user.email, displayName: session.user.display_name, role: (session.user.role as Role | null) ?? null };
@@ -97,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string) => {
     const response = await request<LoginResponse>("/api/v1/auth/login", {
       method: "POST",
-      json: { email: email.trim(), password },
+      json: { email: email.trim(), password, platform: "web" },
       allowUnauthorized: true,
     });
     const session: StoredSession = { token: response.access_token, expiresAt: response.expires_at, user: response.user };

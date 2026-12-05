@@ -27,6 +27,7 @@ class AuthRepository(
             email = response.user.email,
             expiresAtMillis = runCatching { response.expiresAt.parseIsoMillis() }.getOrDefault(0L),
             role = response.user.role,
+            displayName = response.user.displayName.takeIf { it.isNotBlank() },
         )
         sessionStore.save(session)
         LoginResult.Success(session)
@@ -37,8 +38,8 @@ class AuthRepository(
     }
 
     /**
-     * Refreshes the stored role from /auth/me (e.g. a session saved before roles existed).
-     * Best effort: offline or a rejected token leaves the stored session unchanged.
+     * Refreshes the stored display name and role from /auth/me (e.g. a session saved before those
+     * fields existed). Best effort: offline or a rejected token leaves the stored session unchanged.
      */
     suspend fun refreshProfile() {
         val session = sessionStore.current() ?: return
@@ -49,7 +50,9 @@ class AuthRepository(
         } catch (e: IOException) {
             return
         }
-        if (user.role != session.role) sessionStore.updateRole(session.accessToken, user.role)
+        if (user.role != session.role || user.displayName != session.displayName) {
+            sessionStore.updateProfile(session.accessToken, user.role, user.displayName)
+        }
     }
 
     /** Local trees and images are kept; only the session is removed. */

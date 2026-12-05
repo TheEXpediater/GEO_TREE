@@ -69,7 +69,7 @@ import com.geotree.app.R
 import com.geotree.app.appContainer
 import com.geotree.app.core.design.CoordinateTextStyle
 import com.geotree.app.core.design.Formatters
-import com.geotree.app.core.design.GeoTreeLogo
+import com.geotree.app.core.design.VaneMark
 import com.geotree.app.core.design.PillTone
 import com.geotree.app.core.design.StatusPill
 import com.geotree.app.core.design.label
@@ -79,6 +79,8 @@ import com.geotree.app.feature.locator.map.ActiveBasemap
 import com.geotree.app.feature.locator.map.Basemap
 import com.geotree.app.feature.locator.map.MapCoverage
 import com.geotree.app.feature.locator.map.TreeMap
+import com.geotree.app.feature.help.HelpIcon
+import com.geotree.app.feature.help.HelpTopic
 import com.geotree.app.feature.navigation.ArrivalDialog
 import com.geotree.app.feature.navigation.FieldNavigationController
 import com.geotree.app.feature.navigation.FieldNavigationState
@@ -100,6 +102,7 @@ fun LocatorScreen(
     onNavigateConsumed: () -> Unit,
     onTagTree: () -> Unit,
     onOpenTree: (String) -> Unit,
+    onOpenGuide: () -> Unit,
 ) {
     val viewModel = geoViewModel { c, _ ->
         LocatorViewModel(
@@ -234,6 +237,7 @@ fun LocatorScreen(
             onShowList = { showList = true },
             onSyncNow = viewModel::syncNow,
             onRequestLocation = requestLocation,
+            onOpenGuide = onOpenGuide,
             modifier = Modifier.align(Alignment.TopCenter).onSizeChanged { topBarPx = it.height },
         )
 
@@ -388,6 +392,7 @@ private fun LocatorTopBar(
     onShowList: () -> Unit,
     onSyncNow: () -> Unit,
     onRequestLocation: () -> Unit,
+    onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -399,7 +404,7 @@ private fun LocatorTopBar(
     ) {
         Column(Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                GeoTreeLogo(size = 34.dp)
+                VaneMark(size = 34.dp)
                 Spacer(Modifier.size(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Field Locator", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -410,6 +415,7 @@ private fun LocatorTopBar(
                         modifier = Modifier.testTag("locator_coordinates"),
                     )
                 }
+                HelpIcon(topic = HelpTopic.MAP, onOpenGuide = onOpenGuide)
                 IconButton(onClick = onShowList) { Icon(Icons.AutoMirrored.Filled.List, contentDescription = "List tagged trees") }
                 Box {
                     IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag("locator_menu")) {

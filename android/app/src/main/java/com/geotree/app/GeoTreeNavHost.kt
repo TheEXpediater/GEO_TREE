@@ -12,14 +12,17 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -30,29 +33,49 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.geotree.app.feature.account.AccountScreen
 import com.geotree.app.feature.dashboard.DashboardScreen
 import com.geotree.app.feature.leafassessment.AssessmentDetailScreen
+import com.geotree.app.feature.leafassessment.GlobalAssessmentHistoryScreen
+import com.geotree.app.feature.leafassessment.LeafConditionDetailScreen
+import com.geotree.app.feature.leafassessment.LeafConditionGuideScreen
+import com.geotree.app.feature.leafassessment.LeafGuide
 import com.geotree.app.feature.leafassessment.LeafAssessmentScreen
 import com.geotree.app.feature.locator.LocatorScreen
 import com.geotree.app.feature.login.LoginScreen
+import com.geotree.app.feature.navigation.TabAction
+import com.geotree.app.feature.navigation.TopLevelTab
+import com.geotree.app.feature.navigation.tabActionFor
 import com.geotree.app.feature.settings.SettingsScreen
 import com.geotree.app.feature.splash.SplashDestination
 import com.geotree.app.feature.splash.SplashScreen
 import com.geotree.app.feature.tagtree.TagTreeScreen
 import com.geotree.app.feature.treedetail.TreeDetailScreen
+import com.geotree.app.feature.tutorial.PostLoginTransitionScreen
+import com.geotree.app.feature.tutorial.TutorialScreen
+import com.geotree.app.feature.tutorial.isTutorialRoute
+import kotlinx.coroutines.launch
 
 private object Routes {
     const val SPLASH = "splash"
     const val LOGIN = "login"
-    /** Login with an optional re-authentication flag ("Sign In to Sync" with an expired session). */
+    /** Login with an optional re-authentication flag (an expired session that needs a new token). */
     const val LOGIN_PATTERN = "login?reauth={reauth}"
     const val REAUTH = "login?reauth=true"
 
-    /** Authenticated shell graph: Dashboard | Map | Settings with a persistent bottom bar. */
+    /** Authenticated shell graph: Home | Map | Leaf | Settings with a persistent bottom bar. */
     const val MAIN = "main"
     const val DASHBOARD = "dashboard"
     const val MAP = "map"
     const val SETTINGS = "settings"
+    const val ASSESSMENT_HISTORY = "assessment_history"
+    const val LEAF_GUIDE = "leaf_guide"
+    const val LEAF_CONDITION_PATTERN = "leaf_condition/{condition}"
+    fun leafCondition(key: String) = "leaf_condition/$key"
+    const val TUTORIAL_PATTERN = "tutorial?firstRun={firstRun}"
+    fun tutorial(firstRun: Boolean) = "tutorial?firstRun=$firstRun"
+    const val POST_LOGIN = "post_login_transition"
+    const val ACCOUNT = "account"
 
     const val TAG_TREE = "tag_tree"
     const val TREE_DETAIL = "tree/{id}"
@@ -74,22 +97,19 @@ private object Routes {
     const val NAVIGATE_TREE_KEY = "navigate_tree_id"
 }
 
-private enum class TopLevelTab(val route: String, val label: String) {
-    Dashboard(Routes.DASHBOARD, "Dashboard"),
-    Map(Routes.MAP, "Map"),
-    Settings(Routes.SETTINGS, "Settings"),
-}
-
 /**
- * Bottom-navigation semantics: one copy of each tab, tab state saved and restored.
- * Dashboard is the shell's start destination, so it always stays at the bottom of the stack.
+ * Bottom-navigation semantics. Selecting a tab always resolves to that tab's root: Home is the
+ * shell start destination and stays at the bottom of the stack, and a Leaf condition page is
+ * cleared when Leaf or Home is selected again.
  */
-private fun NavController.navigateToTab(route: String) {
-    if (currentDestination?.route == route) return
-    navigate(route) {
-        popUpTo(Routes.DASHBOARD) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
+private fun NavController.navigateToTab(tab: TopLevelTab) {
+    when (val action = tabActionFor(tab, currentDestination?.route)) {
+        TabAction.PopToRoot -> popBackStack(tab.route, inclusive = false)
+        is TabAction.Navigate -> navigate(tab.route) {
+            popUpTo(Routes.DASHBOARD) { saveState = true }
+            launchSingleTop = true
+            restoreState = action.restoreState
+        }
     }
 }
 
@@ -98,11 +118,11 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
-    val showBottomBar = TopLevelTab.entries.any { it.route == destination?.route }
+    val showBottomBar = TopLevelTab.entries.any { it.owns(destination?.route) }
 
     // Screens own their status-bar insets (the map draws edge-to-edge); the bar owns the bottom.
     Scaffold(
-        bottomBar = { if (showBottomBar) GeoTreeBottomBar(destination) { navController.navigateToTab(it.route) } },
+        bottomBar = { if (showBottomBar) GeoTreeBottomBar(destination) { navController.navigateToTab(it) } },
         contentWindowInsets = WindowInsets(0),
         modifier = modifier,
     ) { padding ->
@@ -113,22 +133,83 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
         ) {
             composable(Routes.SPLASH) {
                 SplashScreen(onReady = { next ->
-                    val route = if (next == SplashDestination.Main) Routes.MAIN else Routes.LOGIN
+                    val route = when (next) {
+                        SplashDestination.Login -> Routes.LOGIN
+                        SplashDestination.LoginExpired -> Routes.REAUTH
+                        SplashDestination.Main -> Routes.MAIN
+                    }
                     navController.navigate(route) { popUpTo(Routes.SPLASH) { inclusive = true } }
                 })
+            }
+            composable(
+                Routes.TUTORIAL_PATTERN,
+                arguments = listOf(navArgument("firstRun") { type = NavType.BoolType; defaultValue = false }),
+            ) { entry ->
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val firstRun = entry.arguments?.getBoolean("firstRun") == true
+                TutorialScreen(
+                    onExit = {
+                        scope.launch {
+                            val accountEmail = context.appContainer.sessionStore.current()?.email.orEmpty()
+                            context.appContainer.onboardingStore.completeTutorial(accountEmail)
+                            if (firstRun) navController.navigate(Routes.MAIN) { popUpTo(Routes.TUTORIAL_PATTERN) { inclusive = true } }
+                            else navController.popBackStack()
+                        }
+                    },
+                    onComplete = {
+                        scope.launch {
+                            val accountEmail = context.appContainer.sessionStore.current()?.email.orEmpty()
+                            context.appContainer.onboardingStore.completeTutorial(accountEmail)
+                            if (firstRun) navController.navigate(Routes.MAIN) { popUpTo(Routes.TUTORIAL_PATTERN) { inclusive = true } }
+                            else navController.popBackStack()
+                        }
+                    },
+                )
+            }
+            composable(Routes.POST_LOGIN) {
+                val context = LocalContext.current
+                PostLoginTransitionScreen(
+                    loadTreeOverview = { context.appContainer.treeRepository.treeCount() },
+                    shouldShowTutorial = {
+                        val accountEmail = context.appContainer.sessionStore.current()?.email.orEmpty()
+                        context.appContainer.onboardingStore.shouldShowFirstRunTutorial(accountEmail)
+                    },
+                    onContinue = {
+                        navController.navigate(Routes.MAIN) { popUpTo(Routes.POST_LOGIN) { inclusive = true } }
+                    },
+                    onStartTutorial = {
+                        navController.navigate(Routes.tutorial(firstRun = true)) {
+                            popUpTo(Routes.POST_LOGIN) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.ACCOUNT) {
+                AccountScreen(
+                    onBack = { navController.popBackStack() },
+                    onReplayTutorial = { navController.openTutorial() },
+                    onOpenSettings = {
+                        navController.popBackStack()
+                        navController.navigateToTab(TopLevelTab.Settings)
+                    },
+                    onSignedOut = { navController.navigate(Routes.LOGIN) { popUpTo(Routes.MAIN) { inclusive = true } } },
+                )
             }
             composable(
                 Routes.LOGIN_PATTERN,
                 arguments = listOf(navArgument("reauth") { type = NavType.BoolType; defaultValue = false }),
             ) { entry ->
                 val reauth = entry.arguments?.getBoolean("reauth") == true
+                // From Settings, Back returns to the app. When startup routes here because the stored
+                // session expired, there is nothing behind this screen: signing in is required.
+                val canLeave = reauth && navController.previousBackStackEntry != null
                 LoginScreen(
                     reauth = reauth,
-                    // Re-sign-in returns to where the user was; the shell and its state are untouched.
-                    onBack = if (reauth) ({ navController.popBackStack() }) else null,
+                    onBack = if (canLeave) ({ navController.popBackStack() }) else null,
                     onSignedIn = {
-                        if (reauth) navController.popBackStack()
-                        else navController.navigate(Routes.MAIN) { popUpTo(Routes.LOGIN_PATTERN) { inclusive = true } }
+                        if (canLeave) navController.popBackStack()
+                        else navController.navigate(Routes.POST_LOGIN) { popUpTo(Routes.LOGIN_PATTERN) { inclusive = true } }
                     },
                 )
             }
@@ -136,9 +217,12 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
                 composable(Routes.DASHBOARD) {
                     DashboardScreen(
                         onTagTree = { navController.navigate(Routes.TAG_TREE) },
-                        onOpenMap = { navController.navigateToTab(Routes.MAP) },
+                        onOpenMap = { navController.navigateToTab(TopLevelTab.Map) },
+                        onOpenAssessmentHistory = { navController.navigate(Routes.ASSESSMENT_HISTORY) },
+                        onOpenLeafGuide = { navController.navigateToTab(TopLevelTab.Leaf) },
                         onOpenTree = { id -> navController.navigate(Routes.treeDetail(id)) },
                         onSignInToSync = { navController.navigate(Routes.REAUTH) },
+                        onOpenGuide = { navController.openTutorial() },
                     )
                 }
                 composable(Routes.MAP) { entry ->
@@ -154,15 +238,48 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
                         onNavigateConsumed = { handle[Routes.NAVIGATE_TREE_KEY] = null },
                         onTagTree = { navController.navigate(Routes.TAG_TREE) },
                         onOpenTree = { id -> navController.navigate(Routes.treeDetail(id)) },
+                        onOpenGuide = { navController.openTutorial() },
                     )
+                }
+                composable(Routes.LEAF_GUIDE) {
+                    LeafConditionGuideScreen(
+                        onOpenCondition = { condition -> navController.navigate(Routes.leafCondition(condition.key)) },
+                        onOpenGuide = { navController.openTutorial() },
+                    )
+                }
+                composable(
+                    Routes.LEAF_CONDITION_PATTERN,
+                    arguments = listOf(navArgument("condition") { type = NavType.StringType }),
+                ) { entry ->
+                    val condition = LeafGuide.conditions
+                        .map { it.condition }
+                        .firstOrNull { it.key == entry.arguments?.getString("condition") }
+                    if (condition == null) {
+                        LaunchedEffect(Unit) { navController.popBackStack() }
+                    } else {
+                        LeafConditionDetailScreen(
+                            condition = condition,
+                            onBack = { navController.popBackStack() },
+                            onOpenGuide = { navController.openTutorial() },
+                        )
+                    }
                 }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         onSignedOut = { navController.navigate(Routes.LOGIN) { popUpTo(Routes.MAIN) { inclusive = true } } },
                         onSignInToSync = { navController.navigate(Routes.REAUTH) },
-                        onOpenMap = { navController.navigateToTab(Routes.MAP) },
+                        onOpenMap = { navController.navigateToTab(TopLevelTab.Map) },
+                        onOpenAccount = { navController.navigate(Routes.ACCOUNT) },
+                        onOpenTutorial = { navController.openTutorial() },
+                        onOpenLeafGuide = { navController.navigateToTab(TopLevelTab.Leaf) },
                     )
                 }
+            }
+            composable(Routes.ASSESSMENT_HISTORY) {
+                GlobalAssessmentHistoryScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenAssessment = { id -> navController.navigate(Routes.assessment(id)) },
+                )
             }
             composable(Routes.TAG_TREE) {
                 TagTreeScreen(
@@ -174,7 +291,7 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
                             set(Routes.SAVED_TREE_CODE_KEY, code)
                         }
                         navController.popBackStack()
-                        navController.navigateToTab(Routes.MAP)
+                        navController.navigateToTab(TopLevelTab.Map)
                     },
                 )
             }
@@ -186,12 +303,12 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
                     onCenterOnMap = { id ->
                         navController.mainHandle()[Routes.FOCUS_TREE_KEY] = id
                         navController.popBackStack()
-                        navController.navigateToTab(Routes.MAP)
+                        navController.navigateToTab(TopLevelTab.Map)
                     },
                     onNavigate = { id ->
                         navController.mainHandle()[Routes.NAVIGATE_TREE_KEY] = id
                         navController.popBackStack()
-                        navController.navigateToTab(Routes.MAP)
+                        navController.navigateToTab(TopLevelTab.Map)
                     },
                     onAssessLeaf = { id -> navController.navigate(Routes.leafAssessment(id)) },
                     onOpenAssessment = { assessmentId -> navController.navigate(Routes.assessment(assessmentId)) },
@@ -203,6 +320,7 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
                 LeafAssessmentScreen(
                     treeId = requireNotNull(entry.arguments?.getString("id")),
                     onBack = { navController.popBackStack() },
+                    onOpenLeafGuide = { navController.navigate(Routes.LEAF_GUIDE) },
                     // Tree Detail → Assess Leaf → Result: the capture screen is replaced, so Back returns to the tree.
                     onStarted = { assessmentId ->
                         navController.navigate(Routes.assessment(assessmentId, asResult = true)) {
@@ -240,11 +358,22 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
 
 private fun NavController.mainHandle(): SavedStateHandle = getBackStackEntry(Routes.MAIN).savedStateHandle
 
+/**
+ * Opens the one existing full tutorial. Reachable from the help confirmation and, directly, from
+ * Settings. It is pushed on top of the current screen so Back returns there, and a repeated
+ * request never stacks a second copy.
+ */
+private fun NavController.openTutorial() {
+    if (currentDestination?.route?.isTutorialRoute() == true) return
+    navigate(Routes.tutorial(firstRun = false)) { launchSingleTop = true }
+}
+
 @Composable
 private fun GeoTreeBottomBar(destination: NavDestination?, onSelect: (TopLevelTab) -> Unit) {
     NavigationBar {
         TopLevelTab.entries.forEach { tab ->
-            val selected = destination?.hierarchy?.any { it.route == tab.route } == true
+            val selected = tab.owns(destination?.route) ||
+                destination?.hierarchy?.any { it.route == tab.route } == true
             NavigationBarItem(
                 selected = selected,
                 onClick = { onSelect(tab) },
@@ -259,8 +388,9 @@ private fun GeoTreeBottomBar(destination: NavDestination?, onSelect: (TopLevelTa
 @Composable
 private fun TabIcon(tab: TopLevelTab) {
     when (tab) {
-        TopLevelTab.Dashboard -> DrawableIcon(R.drawable.ic_dashboard)
+        TopLevelTab.Home -> DrawableIcon(R.drawable.ic_dashboard)
         TopLevelTab.Map -> DrawableIcon(R.drawable.ic_map)
+        TopLevelTab.Leaf -> DrawableIcon(R.drawable.ic_leaf)
         TopLevelTab.Settings -> VectorIcon(Icons.Default.Settings)
     }
 }

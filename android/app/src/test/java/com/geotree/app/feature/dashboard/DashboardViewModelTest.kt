@@ -20,7 +20,9 @@ import com.geotree.app.feature.locator.map.OfflineMapState
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -61,7 +63,7 @@ class DashboardViewModelTest {
         syncStatus = status, serverVersion = null, lastSyncError = null,
     )
 
-    private fun TestScope.viewModel(session: Session? = null): DashboardViewModel {
+    private fun TestScope.viewModel(session: Session? = null, unsyncedAssessments: Flow<Int> = flowOf(0)): DashboardViewModel {
         val vm = DashboardViewModel(
             repository = TreeRepository(dao),
             locationSource = location,
@@ -72,6 +74,7 @@ class DashboardViewModelTest {
             lastSyncAt = MutableStateFlow(1_790_000_000_000L),
             deviceOnline = MutableStateFlow(false),
             session = MutableStateFlow(session),
+            unsyncedAssessments = unsyncedAssessments,
             clock = { 1_790_000_000_000L },
             refreshBackend = { backendChecks++ },
         )
@@ -224,6 +227,20 @@ class DashboardViewModelTest {
         tracker.finished(SyncOutcome.AuthExpired) // e.g. token revoked on the server
         advanceUntilIdle()
         assertTrue(vm.state.value.authRequired)
+    }
+
+    @Test
+    fun `unsynced assessments keep the dashboard sync state pending`() = runTest {
+        val scansWaiting = MutableStateFlow(2)
+        val vm = viewModel(unsyncedAssessments = scansWaiting)
+        advanceUntilIdle()
+
+        assertEquals(2, vm.state.value.waitingToSync)
+        assertEquals("2 scans waiting", vm.state.value.sync.label)
+
+        tracker.started()
+        advanceUntilIdle()
+        assertEquals("Syncing…", vm.state.value.sync.label)
     }
 
     @Test

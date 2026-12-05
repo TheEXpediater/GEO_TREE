@@ -17,7 +17,7 @@ import { formatDate, formatRelative } from "@/lib/format";
 const ROLE_TONES: Record<Role, Tone> = { SUPER_ADMIN: "forest", ADMIN: "green", FIELD_TESTER: "sky" };
 const ROLE_HELP: Record<Role, string> = {
   SUPER_ADMIN: "Everything, including managing administrators",
-  ADMIN: "Field records, tags, classifier, assessments, and User accounts",
+  ADMIN: "Field records, tags, classifiers, and assessments",
   FIELD_TESTER: "GEO Tree field app access",
 };
 const ROLE_LABELS: Record<Role, string> = { SUPER_ADMIN: "Super Admin", ADMIN: "Admin", FIELD_TESTER: "User" };
@@ -208,7 +208,7 @@ export function UsersPage() {
         description={actor?.role === "SUPER_ADMIN" ? "Manage administrator and User accounts." : "Admins manage User accounts; administrator accounts are managed by a Super Admin."}
         actions={<Button variant="primary" icon={Plus} onClick={() => setEditing({ open: true, user: null })}>New account</Button>}
       />
-      <Card>
+      <Card data-tour="users">
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row">
           <SearchInput className="sm:w-72" label="Search accounts" placeholder="Search name or email…" value={search} onChange={setSearch} />
           <div className="grid grid-cols-2 gap-3 sm:ml-auto sm:flex">

@@ -10,8 +10,9 @@ from app.auth.security import ALGORITHM, hash_password
 from scripts.promote_super_admin import PromotionError, promote
 
 PASSWORD = "field-tester-pass-1"
-ADMIN_ROUTES = ["/api/v1/admin/dashboard", "/api/v1/admin/users", "/api/v1/admin/trees", "/api/v1/admin/tags",
+ADMIN_ROUTES = ["/api/v1/admin/dashboard", "/api/v1/admin/trees", "/api/v1/admin/tags",
                 "/api/v1/admin/assessments", "/api/v1/admin/activity"]
+SUPER_ADMIN_ROUTES = ["/api/v1/admin/users", "/api/v1/admin/mobile/overview"]
 
 
 def add_user(db, email, role=roles.FIELD_TESTER, password=PASSWORD, **extra):
@@ -58,8 +59,22 @@ def test_admin_and_super_admin_reach_admin_routes(client, auth_headers, super_he
             assert client.get(route, headers=headers).status_code == 200, route
 
 
+def test_normal_admin_is_denied_super_admin_routes(client, auth_headers, super_headers):
+    for route in SUPER_ADMIN_ROUTES:
+        denied = client.get(route, headers=auth_headers)
+        assert denied.status_code == 403, route
+        assert denied.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED"
+        assert client.get(route, headers=super_headers).status_code == 200, route
+
+
+def test_normal_admin_cannot_trigger_retraining(client, auth_headers):
+    response = client.post("/api/v1/admin/ai/retrain", headers=auth_headers)
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED"
+
+
 def test_admin_routes_require_a_token(client):
-    for route in ADMIN_ROUTES:
+    for route in ADMIN_ROUTES + SUPER_ADMIN_ROUTES:
         assert client.get(route).status_code == 401
 
 
@@ -106,6 +121,29 @@ def test_repeated_failed_sign_ins_are_throttled_per_email(client, db):
     assert login(client, "admin@gmail.com", "admin123").status_code == 200  # other accounts unaffected
 
 
+def test_field_tester_can_sign_in_from_android_but_not_the_web_portal(client, db):
+    add_user(db, "user@gmail.com")
+    android = client.post("/api/v1/auth/login", json={"email": "user@gmail.com", "password": PASSWORD})
+    assert android.status_code == 200, android.text
+    assert android.json()["user"]["role"] == "FIELD_TESTER" and android.json()["access_token"]
+
+    web = client.post("/api/v1/auth/login", json={"email": "user@gmail.com", "password": PASSWORD, "platform": "web"})
+    assert web.status_code == 403
+    assert web.json()["error"]["code"] == "WEB_ADMIN_ONLY"
+    assert "access_token" not in web.json()
+    actions = [e["action"] for e in db.audit_log.find({"action": "auth.login_web_denied"})]
+    assert actions == ["auth.login_web_denied"]
+
+
+def test_admin_and_super_admin_can_sign_in_to_the_web_portal(client, db, super_headers):
+    for email, password, role in (("admin@gmail.com", "admin123", "ADMIN"),
+                                  ("super@example.com", PASSWORD, "SUPER_ADMIN")):
+        response = client.post("/api/v1/auth/login",
+                               json={"email": email, "password": password, "platform": "web"})
+        assert response.status_code == 200, response.text
+        assert response.json()["user"]["role"] == role
+
+
 def test_sign_in_records_last_login_and_activity_without_secrets(client, db, auth_headers):
     login(client, "admin@gmail.com", "wrong-password")
     entries = client.get("/api/v1/admin/activity?action=auth", headers=auth_headers).json()["items"]
@@ -120,31 +158,43 @@ def new_user(role="FIELD_TESTER", email="new@example.com"):
     return {"email": email, "displayName": "New Person", "role": role, "password": "a-strong-pass-123"}
 
 
-def test_admin_creates_field_tester_but_not_administrators(client, auth_headers):
-    created = client.post("/api/v1/admin/users", json=new_user(), headers=auth_headers)
+def test_super_admin_creates_field_testers_admins_and_super_admins(client, super_headers):
+    created = client.post("/api/v1/admin/users", json=new_user(), headers=super_headers)
     assert created.status_code == 201, created.text
     body = created.json()
     assert body["role"] == "FIELD_TESTER" and body["active"] is True
     assert "password" not in str(body).lower().replace("passwordchangedat", "")
     for role in ("ADMIN", "SUPER_ADMIN"):
-        response = client.post("/api/v1/admin/users", json=new_user(role, f"{role.lower()}@example.com"), headers=auth_headers)
-        assert response.status_code == 403 and response.json()["error"]["code"] == "ROLE_NOT_ALLOWED"
+        response = client.post("/api/v1/admin/users", json=new_user(role, f"{role.lower()}-new@example.com"), headers=super_headers)
+        assert response.status_code == 201, response.text
+        assert response.json()["role"] == role
     assert login(client, "new@example.com", "a-strong-pass-123").status_code == 200
 
 
-def test_duplicate_email_and_weak_password_are_rejected(client, auth_headers):
-    assert client.post("/api/v1/admin/users", json=new_user(email="admin@gmail.com"), headers=auth_headers).json()["error"]["code"] == "EMAIL_TAKEN"
-    weak = {**new_user(), "password": "short"}
-    assert client.post("/api/v1/admin/users", json=weak, headers=auth_headers).status_code == 422
-
-
-def test_admin_cannot_edit_or_reset_other_administrators(client, db, auth_headers):
-    other = add_user(db, "other-admin@example.com", roles.ADMIN)
-    assert client.patch(f"/api/v1/admin/users/{other}", json={"active": False}, headers=auth_headers).status_code == 403
-    assert client.post(f"/api/v1/admin/users/{other}/password", json={"password": "another-pass-123"}, headers=auth_headers).status_code == 403
+def test_normal_admin_cannot_manage_accounts(client, db, auth_headers):
     tester = add_user(db, "tester@example.com")
-    assert client.patch(f"/api/v1/admin/users/{tester}", json={"role": "ADMIN"}, headers=auth_headers).status_code == 403
-    assert client.patch(f"/api/v1/admin/users/{tester}", json={"active": False}, headers=auth_headers).json()["active"] is False
+    other = add_user(db, "other-admin@example.com", roles.ADMIN)
+    attempts = [
+        ("/api/v1/admin/users", "get", None),
+        ("/api/v1/admin/users", "post", new_user(email="blocked@example.com")),
+        (f"/api/v1/admin/users/{tester}", "patch", {"role": "ADMIN"}),
+        (f"/api/v1/admin/users/{tester}/password", "post", {"password": "another-pass-123"}),
+        (f"/api/v1/admin/users/{other}", "patch", {"active": False}),
+    ]
+    for path, method, payload in attempts:
+        response = getattr(client, method)(path, headers=auth_headers, **({} if payload is None else {"json": payload}))
+        assert response.status_code == 403, (path, response.text)
+        assert response.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED"
+    assert db.users.find_one({"email": "tester@example.com"})["role"] == roles.FIELD_TESTER
+    assert db.users.find_one({"email": "tester@example.com"}).get("active", True) is True
+    assert db.users.find_one({"email": "other-admin@example.com"}).get("active", True) is True
+    assert db.users.find_one({"email": "blocked@example.com"}) is None
+
+
+def test_duplicate_email_and_weak_password_are_rejected(client, super_headers):
+    assert client.post("/api/v1/admin/users", json=new_user(email="admin@gmail.com"), headers=super_headers).json()["error"]["code"] == "EMAIL_TAKEN"
+    weak = {**new_user(), "password": "short"}
+    assert client.post("/api/v1/admin/users", json=weak, headers=super_headers).status_code == 422
 
 
 def test_super_admin_manages_roles_but_cannot_change_itself(client, db, super_headers):
@@ -165,10 +215,10 @@ def test_a_super_admin_can_demote_another_while_one_remains(client, db, super_he
     assert db.users.count_documents({"role": roles.SUPER_ADMIN, "active": {"$ne": False}}) == 1
 
 
-def test_password_reset_revokes_the_users_sessions(client, db, auth_headers):
+def test_password_reset_revokes_the_users_sessions(client, db, super_headers):
     tester = add_user(db, "tester@example.com")
     tester_headers = headers_for(client, "tester@example.com")
-    reset = client.post(f"/api/v1/admin/users/{tester}/password", json={"password": "brand-new-pass-1"}, headers=auth_headers)
+    reset = client.post(f"/api/v1/admin/users/{tester}/password", json={"password": "brand-new-pass-1"}, headers=super_headers)
     assert reset.status_code == 200
     # The reset sets password_changed_at to now; force it past the token's second for a deterministic check.
     db.users.update_one({"email": "tester@example.com"}, {"$set": {"password_changed_at": datetime.now(timezone.utc) + timedelta(seconds=2)}})
@@ -177,16 +227,16 @@ def test_password_reset_revokes_the_users_sessions(client, db, auth_headers):
     assert login(client, "tester@example.com", "brand-new-pass-1").status_code == 200
 
 
-def test_user_list_filters_and_never_exposes_hashes(client, db, auth_headers):
+def test_user_list_filters_and_never_exposes_hashes(client, db, super_headers):
     add_user(db, "tester@example.com")
     add_user(db, "legacy@example.com", None)
     add_user(db, "paused@example.com", active=False)
-    listing = client.get("/api/v1/admin/users?role=FIELD_TESTER", headers=auth_headers).json()
+    listing = client.get("/api/v1/admin/users?role=FIELD_TESTER", headers=super_headers).json()
     assert {u["email"] for u in listing["items"]} == {"tester@example.com", "legacy@example.com", "paused@example.com"}
     assert "password_hash" not in str(listing) and "$2b$" not in str(listing)
-    suspended = client.get("/api/v1/admin/users?status=suspended", headers=auth_headers).json()["items"]
+    suspended = client.get("/api/v1/admin/users?status=suspended", headers=super_headers).json()["items"]
     assert [u["email"] for u in suspended] == ["paused@example.com"]
-    searched = client.get("/api/v1/admin/users?q=legacy", headers=auth_headers).json()
+    searched = client.get("/api/v1/admin/users?q=legacy", headers=super_headers).json()
     assert searched["total"] == 1 and searched["items"][0]["roleAssigned"] is False
 
 

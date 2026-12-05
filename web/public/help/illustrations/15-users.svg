@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBF9F0"/><stop offset="1" stop-color="#EAF0E4"/></linearGradient>
+ <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F2F5EC"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#1F3D2B" flood-opacity=".12"/></filter>
+</defs>
+<rect width="800" height="600" fill="url(#bg)"/>
+<circle cx="680" cy="100" r="92" fill="#DDE9D6" opacity=".72"/>
+<circle cx="100" cy="490" r="125" fill="#E7EEDC" opacity=".75"/>
+<ellipse cx="405" cy="520" rx="280" ry="38" fill="#D7E1CF" opacity=".7"/>
+
+<g filter="url(#shadow)"><rect x="113" y="128" width="574" height="326" rx="28" fill="url(#panel)" stroke="#D4DECF" stroke-width="3"/></g>
+<rect x="145" y="160" width="510" height="68" rx="17" fill="#E8F0E2"/>
+<g transform="translate(243 283)"><circle cx="0" cy="-31" r="36" fill="#C9A35B"/><path d="M-61 89 Q-58 14 0 14 Q58 14 61 89Z" fill="#4F6B2F"/><path d="M-22 -30 Q0 -4 22 -30" stroke="#8D5E43" stroke-width="5" fill="none"/></g>
+<g transform="translate(404 291)"><circle cx="0" cy="-31" r="34" fill="#B9CDA7"/><path d="M-59 82 Q-55 14 0 14 Q55 14 59 82Z" fill="#8BA65E"/><path d="M-18 -30 Q0 -5 18 -30" stroke="#6B513A" stroke-width="5" fill="none"/></g>
+<g transform="translate(552 289)"><circle cx="0" cy="-31" r="33" fill="#E3B38C"/><path d="M-57 83 Q-54 14 0 14 Q54 14 57 83Z" fill="#A65A32"/><path d="M-19 -30 Q0 -5 19 -30" stroke="#78513C" stroke-width="5" fill="none"/></g>
+<path d="M400 355 L448 375 L440 430 Q399 452 359 430 L352 375Z" fill="#1F3D2B"/><path d="M377 394 L394 411 L426 377" fill="none" stroke="#F7F5E9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<g fill="#B1C09F"><rect x="185" y="409" width="98" height="8" rx="4"/><rect x="356" y="472" width="88" height="8" rx="4"/><rect x="510" y="409" width="88" height="8" rx="4"/></g>
+</svg>

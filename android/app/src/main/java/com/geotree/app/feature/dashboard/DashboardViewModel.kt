@@ -12,7 +12,6 @@ import com.geotree.app.core.session.SessionState
 import com.geotree.app.core.session.sessionState
 import com.geotree.app.core.sync.authRequired
 import com.geotree.app.feature.locator.map.OfflineMapState
-import com.geotree.app.feature.locator.syncIndicator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +40,7 @@ class DashboardViewModel(
     deviceOnline: Flow<Boolean>,
     offlineMap: Flow<OfflineMapState> = flowOf(OfflineMapState.Checking),
     session: Flow<Session?> = flowOf(null),
+    unsyncedAssessments: Flow<Int> = flowOf(0),
     private val clock: () -> Long = System::currentTimeMillis,
     private val refreshBackend: suspend () -> Unit,
     private val refreshLastKnownFix: suspend () -> Unit = {},
@@ -52,12 +52,13 @@ class DashboardViewModel(
     private val now = MutableStateFlow(clock())
     private val sessionState = combine(session, now) { s, t -> if (s == null) SessionState.NONE else sessionState(s, t) }
 
-    private val local = combine(repository.observeTrees(), repository.observeSyncCounts(), syncTracker.state, sessionState) { trees, counts, activity, s ->
+    private val local = combine(repository.observeTrees(), repository.observeSyncCounts(), unsyncedAssessments, syncTracker.state, sessionState) { trees, counts, scansWaiting, activity, s ->
         val needsSignIn = authRequired(s, activity)
         DashboardUiState(
             counts = counts,
+            unsyncedAssessments = scansWaiting,
             recentTrees = recentTrees(trees),
-            sync = syncIndicator(counts, activity, needsSignIn),
+            sync = dashboardSyncIndicator(counts, scansWaiting, activity, needsSignIn),
             syncRunning = activity.running,
             session = s,
             authRequired = needsSignIn,

@@ -21,7 +21,7 @@ from app.database.mongo import USERS
 
 ACCOUNTS = (
     ("admin@gmail.com", "Admin", "ADMIN"),
-    ("user@gmail.com", "User", "FIELD_TESTER"),
+    ("user@gmail.com", "Field Tester", "FIELD_TESTER"),
     ("superadmin@gmail.com", "Super Admin", "SUPER_ADMIN"),
 )
 

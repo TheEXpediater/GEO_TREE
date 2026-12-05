@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import get_ai_service, require_admin
+from app.auth.dependencies import get_ai_service, require_admin, require_super_admin
 from app.schemas.ai import ClassifierCreate, ClassifierUpdate
 from app.services import audit
 
@@ -110,7 +110,7 @@ def training_jobs(page: int = Query(default=1, ge=1), page_size: int = Query(def
 
 
 @router.post("/ai/retrain", status_code=202)
-def retrain(request: Request, ai: Any = Depends(get_ai_service), user: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+def retrain(request: Request, user: dict[str, Any] = Depends(require_super_admin), ai: Any = Depends(get_ai_service)) -> dict[str, Any]:
     job = ai.retrain()
     audit.record(_db(request), user, "model.retrain_requested", "Requested a classifier rebuild", "ai_job", job.get("jobId") if job else None)
     return job

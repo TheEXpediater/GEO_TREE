@@ -1,8 +1,10 @@
 package com.geotree.app.feature.login
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,29 +15,31 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.error
@@ -48,11 +52,9 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.geotree.app.BuildConfig
 import com.geotree.app.R
-import com.geotree.app.appContainer
 import com.geotree.app.core.design.GeoColors
-import com.geotree.app.core.design.GeoTreeLogo
+import com.geotree.app.core.design.VaneMark
 import com.geotree.app.geoViewModel
 
 @Composable
@@ -62,77 +64,104 @@ import com.geotree.app.geoViewModel
  */
 fun LoginScreen(onSignedIn: () -> Unit, reauth: Boolean = false, onBack: (() -> Unit)? = null) {
     val viewModel = geoViewModel { c, _ ->
+        val prefill = resolveLoginPrefill(
+            enabled = com.geotree.app.BuildConfig.DEV_LOGIN_PREFILL_ENABLED,
+            email = com.geotree.app.BuildConfig.DEV_LOGIN_EMAIL,
+            password = com.geotree.app.BuildConfig.DEV_LOGIN_PASSWORD,
+        )
         LoginViewModel(
             authRepository = c.authRepository,
-            serverDescription = { c.backendConfig.current() },
+            initialEmail = prefill.email,
+            initialPassword = prefill.password,
             afterSignIn = {
-                // Resume sync immediately (also after a re-sign-in with an expired session).
                 c.syncScheduler.requestSync(replace = true)
                 c.syncScheduler.schedulePeriodicSync()
             },
-            prefillEmail = BuildConfig.DEV_EMAIL,
-            prefillPassword = BuildConfig.DEV_PASSWORD,
         )
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val serverUrl by LocalContext.current.appContainer.backendConfig.baseUrl.collectAsStateWithLifecycle(initialValue = "")
-    var showServerDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.signedIn) { if (state.signedIn) onSignedIn() }
 
-    Box(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().imePadding(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(GeoColors.Cream).safeDrawingPadding().imePadding()) {
+        val availableHeight = maxHeight
+        Image(
+            painter = painterResource(R.drawable.home_botanical_background),
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = Modifier.fillMaxSize(),
+        )
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 18.dp)
+                .widthIn(max = 480.dp)
+                .align(Alignment.TopCenter),
         ) {
             if (reauth) {
                 ReauthNotice(onBack)
                 Spacer(Modifier.height(16.dp))
             }
-            GeoTreeLogo(size = 88.dp)
-            Spacer(Modifier.height(12.dp))
-            Text("GEO Tree", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            Text("FIELD MAPPING", style = MaterialTheme.typography.labelMedium, color = GeoColors.Clay, letterSpacing = 3.sp)
-            Spacer(Modifier.height(28.dp))
+
+            BrandHeader()
+            Spacer(Modifier.height(30.dp))
+
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                Text(
+                    "Welcome Back",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = GeoColors.ForestDeep,
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    "Sign in to continue monitoring your tamarind trees.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = GeoColors.Stone,
+                )
+            }
+            Spacer(Modifier.height(16.dp))
 
             Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-                shadowElevation = 1.dp,
-                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = Color(0xFFFFFDF7),
+                contentColor = GeoColors.Charcoal,
+                shadowElevation = 5.dp,
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCE4D1)),
+                modifier = Modifier.fillMaxWidth().testTag("login_form_card"),
             ) {
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Sign in", style = MaterialTheme.typography.titleLarge)
-                    if (BuildConfig.DEBUG) {
-                        Text(
-                            "Debug build · development credentials prefilled",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                Column(
+                    Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("Sign in", style = MaterialTheme.typography.titleLarge, color = GeoColors.ForestDeep)
+
                     OutlinedTextField(
                         value = state.email,
                         onValueChange = viewModel::onEmailChange,
                         label = { Text("Email") },
+                        placeholder = { Text("name@example.com") },
+                        leadingIcon = {
+                            Icon(painterResource(R.drawable.ic_email), contentDescription = null)
+                        },
                         singleLine = true,
                         isError = state.emailError != null,
                         supportingText = state.emailError?.let { { Text(it) } },
                         enabled = !state.isLoading,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+                        colors = loginFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("login_email"),
                     )
                     OutlinedTextField(
                         value = state.password,
                         onValueChange = viewModel::onPasswordChange,
                         label = { Text("Password") },
+                        placeholder = { Text("Enter your password") },
+                        leadingIcon = {
+                            Icon(painterResource(R.drawable.ic_lock), contentDescription = null)
+                        },
                         singleLine = true,
                         isError = state.passwordError != null,
                         supportingText = state.passwordError?.let { { Text(it) } },
@@ -141,13 +170,19 @@ fun LoginScreen(onSignedIn: () -> Unit, reauth: Boolean = false, onBack: (() -> 
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { viewModel.submit() }),
                         trailingIcon = {
-                            IconButton(onClick = viewModel::togglePasswordVisibility) {
+                            IconButton(
+                                onClick = viewModel::togglePasswordVisibility,
+                                enabled = !state.isLoading,
+                                modifier = Modifier.size(48.dp),
+                            ) {
                                 Icon(
                                     painterResource(if (state.passwordVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility),
                                     contentDescription = if (state.passwordVisible) "Hide password" else "Show password",
+                                    tint = GeoColors.Forest,
                                 )
                             }
                         },
+                        colors = loginFieldColors(),
                         modifier = Modifier.fillMaxWidth().testTag("login_password"),
                     )
                     state.errorMessage?.let { message ->
@@ -163,34 +198,67 @@ fun LoginScreen(onSignedIn: () -> Unit, reauth: Boolean = false, onBack: (() -> 
                     Button(
                         onClick = viewModel::submit,
                         enabled = !state.isLoading,
-                        modifier = Modifier.fillMaxWidth().height(52.dp).testTag("login_submit"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF173D2B),
+                            contentColor = Color.White,
+                            disabledContainerColor = Color(0xFF9AAA9B),
+                            disabledContentColor = Color.White,
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(54.dp).testTag("login_submit"),
                     ) {
                         if (state.isLoading) {
                             CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp, color = MaterialTheme.colorScheme.onPrimary)
                             Spacer(Modifier.size(10.dp))
                             Text("Signing in…")
                         } else {
-                            Text("Sign In")
+                            Text("Sign In", style = MaterialTheme.typography.titleSmall)
                         }
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Server: $serverUrl",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                TextButton(onClick = { showServerDialog = true }, enabled = !state.isLoading) { Text("Change") }
-            }
+            // Use the available portrait height for a calm footer position, while keeping
+            // compact screens and the keyboard path free to scroll without forced gaps.
+            Spacer(Modifier.height(if (availableHeight > 700.dp) 140.dp else 14.dp))
+            Text(
+                "VANE  ·  SMART TAMARIND CARE",
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.1.sp,
+                color = GeoColors.Moss,
+            )
         }
     }
-
-    if (showServerDialog) ServerSettingsDialog(onDismiss = { showServerDialog = false })
 }
+
+@Composable
+private fun BrandHeader() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        VaneMark(size = 54.dp)
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text("VANE", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = GeoColors.ForestDeep, letterSpacing = 2.sp)
+            Text("Smart Tamarind Care", style = MaterialTheme.typography.bodySmall, color = GeoColors.Moss)
+        }
+    }
+}
+
+@Composable
+private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = GeoColors.Forest,
+    unfocusedBorderColor = Color(0xFFC9D3C2),
+    focusedLabelColor = GeoColors.Forest,
+    cursorColor = GeoColors.Forest,
+    focusedLeadingIconColor = GeoColors.Forest,
+    unfocusedLeadingIconColor = GeoColors.Moss,
+    errorBorderColor = MaterialTheme.colorScheme.error,
+    errorLabelColor = MaterialTheme.colorScheme.error,
+    errorLeadingIconColor = MaterialTheme.colorScheme.error,
+)
 
 @Composable
 private fun ReauthNotice(onBack: (() -> Unit)?) {

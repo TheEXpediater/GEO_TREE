@@ -14,12 +14,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -60,6 +63,13 @@ class SessionRoutingTest {
     )
 
     @Test
+    fun `first launch without a session opens login with no pre-auth tutorial`() = runTest {
+        val vm = splash(null)
+        advanceUntilIdle()
+        assertEquals(SplashDestination.Login, vm.state.value.destination)
+    }
+
+    @Test
     fun `session state follows the stored expiry`() {
         assertEquals(SessionState.NONE, sessionState(null, now))
         assertEquals(SessionState.VALID, sessionState(validSession, now))
@@ -77,6 +87,27 @@ class SessionRoutingTest {
     }
 
     @Test
+    fun `pre-login brand screen stays visible for at least three seconds`() = runTest {
+        val vm = SplashViewModel(
+            openLocalRecords = {},
+            prepareOfflineMap = {},
+            restoreSession = { null },
+            prepareApiClient = {},
+            scheduleSync = {},
+            monotonicClock = { 0L },
+            minimumVisibleMillis = 3_000,
+        )
+        runCurrent()
+        assertNull(vm.state.value.destination)
+        advanceTimeBy(2_999)
+        runCurrent()
+        assertNull(vm.state.value.destination)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(SplashDestination.Login, vm.state.value.destination)
+    }
+
+    @Test
     fun `valid session goes to the dashboard without contacting the backend`() = runTest {
         val vm = splash(validSession)
         advanceUntilIdle()
@@ -87,10 +118,10 @@ class SessionRoutingTest {
     }
 
     @Test
-    fun `expired session still opens the local dashboard but does not schedule sync`() = runTest {
+    fun `expired session requires sign-in and does not schedule sync`() = runTest {
         val vm = splash(expiredSession)
         advanceUntilIdle()
-        assertEquals(SplashDestination.Main, vm.state.value.destination)
+        assertEquals(SplashDestination.LoginExpired, vm.state.value.destination)
         assertEquals(SessionState.EXPIRED, vm.state.value.sessionState)
         assertEquals(0, syncScheduled)
     }

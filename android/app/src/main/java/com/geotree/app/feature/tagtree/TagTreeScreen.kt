@@ -66,7 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geotree.app.appContainer
 import com.geotree.app.core.camera.CameraCaptureScreen
-import com.geotree.app.core.design.GeoTreeLogo
+import com.geotree.app.core.design.VaneMark
 import com.geotree.app.core.location.GpsAccuracyPolicy
 import com.geotree.app.geoViewModel
 
@@ -129,7 +129,7 @@ fun TagTreeScreen(onBack: () -> Unit, onSaved: (id: String, treeCode: String) ->
             TopAppBar(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        GeoTreeLogo(size = 28.dp)
+                        VaneMark(size = 28.dp)
                         Spacer(Modifier.size(10.dp))
                         Text("Tag Tree")
                     }
@@ -209,7 +209,7 @@ fun TagTreeScreen(onBack: () -> Unit, onSaved: (id: String, treeCode: String) ->
         AlertDialog(
             onDismissRequest = viewModel::dismissLowAccuracyDialog,
             title = { Text("Low GPS accuracy") },
-            text = { Text("${GpsAccuracyPolicy.LOW_ACCURACY_MESSAGE}\n\nThe reading is valid, so you can still save it and recapture later.") },
+            text = { Text("${GpsAccuracyPolicy.LOW_ACCURACY_MESSAGE}\n\nSave Anyway accepts this low-accuracy fix as it is; it does not improve the coordinates. You can recapture instead.") },
             confirmButton = {
                 TextButton(onClick = { viewModel.save(confirmLowAccuracy = true) }, modifier = Modifier.testTag("save_anyway")) { Text("Save Anyway") }
             },
@@ -247,7 +247,7 @@ private fun SaveBar(saving: Boolean, onSave: () -> Unit) {
                 Spacer(Modifier.size(10.dp))
                 Text("Saving…")
             } else {
-                Text("Save Tag", fontWeight = FontWeight.SemiBold)
+                Text("Save Tree", fontWeight = FontWeight.SemiBold)
             }
         }
     }

@@ -20,6 +20,7 @@ export function MobileSettingsPage() {
           title="APK Settings"
         description="Manage APK releases and distribution information."
       />
+      <div data-tour="mobile-settings" className="space-y-4">
       <Tabs<Section>
         label="APK Settings sections"
         value={tab}
@@ -31,6 +32,7 @@ export function MobileSettingsPage() {
       />
       <div role="tabpanel" aria-label={tab}>
         {tab === "release" ? <ReleaseTab /> : <ModelTab />}
+      </div>
       </div>
     </div>
   );

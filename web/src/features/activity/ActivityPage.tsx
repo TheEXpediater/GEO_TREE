@@ -28,7 +28,7 @@ export function ActivityPage() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Administration" title="Activity log" description="Significant actions by people and by the training system. Entries never contain passwords or tokens." />
-      <Card>
+      <Card data-tour="activity">
         <div className="flex flex-col gap-3 border-b border-line p-4 sm:flex-row">
           <Select aria-label="Filter by area" value={state.action} onChange={(e) => update({ action: e.target.value })} className="sm:w-56">
             <option value="">All areas</option>

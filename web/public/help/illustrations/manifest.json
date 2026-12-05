@@ -1,0 +1,91 @@
+{
+  "product_copy": "Use the active application branding. The design brief says VANE, while the supplied repository snapshot is branded GEO Tree; do not rename internal identifiers or services.",
+  "usage_note": "These are decorative illustrations and design references, not screenshots of the live application. Codex must build real interactive UI and use current page controls/selectors.",
+  "assets": [
+    {
+      "file": "00-welcome.png",
+      "page": "First login / welcome modal",
+      "route": "post-authentication"
+    },
+    {
+      "file": "01-dashboard.png",
+      "page": "Dashboard",
+      "route": "/"
+    },
+    {
+      "file": "02-tree-records.png",
+      "page": "Tree Records",
+      "route": "/trees"
+    },
+    {
+      "file": "03-tree-detail.png",
+      "page": "Tree Record detail",
+      "route": "/trees/:treeId"
+    },
+    {
+      "file": "04-tree-map.png",
+      "page": "Tree Map",
+      "route": "/trees/map"
+    },
+    {
+      "file": "05-field-evidence-map.png",
+      "page": "Field Evidence Map",
+      "route": "/field-evidence/map"
+    },
+    {
+      "file": "06-leaf-assessments.png",
+      "page": "Leaf Assessments",
+      "route": "/assessments"
+    },
+    {
+      "file": "07-images.png",
+      "page": "Images",
+      "route": "/images"
+    },
+    {
+      "file": "09-classifiers.png",
+      "page": "Classifiers",
+      "route": "/classifiers"
+    },
+    {
+      "file": "10-training-images.png",
+      "page": "Classifier training images",
+      "route": "/classifiers/:classId"
+    },
+    {
+      "file": "11-models-training.png",
+      "page": "Models & Training",
+      "route": "/models"
+    },
+    {
+      "file": "12-mobile-settings-release.png",
+      "page": "Mobile Settings \u2013 App release tab",
+      "route": "/mobile?tab=release"
+    },
+    {
+      "file": "13-mobile-settings-model.png",
+      "page": "Mobile Settings \u2013 AI model tab",
+      "route": "/mobile?tab=model"
+    },
+    {
+      "file": "14-mobile-settings-dataset.png",
+      "page": "Mobile Settings \u2013 Dataset tab",
+      "route": "/mobile?tab=dataset"
+    },
+    {
+      "file": "15-users.png",
+      "page": "Users",
+      "route": "/users"
+    },
+    {
+      "file": "16-activity-log.png",
+      "page": "Activity Log",
+      "route": "/activity"
+    },
+    {
+      "file": "17-help-center.png",
+      "page": "Help Center",
+      "route": "/help"
+    }
+  ]
+}

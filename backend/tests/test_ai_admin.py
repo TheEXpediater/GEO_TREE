@@ -52,8 +52,9 @@ def assess(client, headers, data: bytes, name: str = "leaf.png"):
 
 
 # Authorization ------------------------------------------------------------------------------------
-def test_dev_admin_has_admin_role(ai_client, admin_headers):
-    me = ai_client.get("/api/v1/auth/me", headers=admin_headers).json()
+def test_dev_admin_has_admin_role(ai_client):
+    login = ai_client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": "admin123"})
+    me = ai_client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"}).json()
     assert me["role"] == "ADMIN"
 
 

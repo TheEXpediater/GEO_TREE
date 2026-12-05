@@ -125,9 +125,16 @@ def ai_client(ai_settings: Settings, db, fake_extractor: FakeExtractor) -> Itera
 
 
 @pytest.fixture
-def admin_headers(ai_client: TestClient) -> dict[str, str]:
+def admin_headers(ai_client: TestClient, db) -> dict[str, str]:
+    """A signed-in Super Admin for AI/console tests.
+
+    Training and APK actions are Super Admin only, so these tests promote the seeded development
+    Admin after sign-in (the role is read from the database on every request). Plain ADMIN
+    restrictions are covered explicitly in test_admin_roles.py.
+    """
     response = ai_client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": "admin123"})
     assert response.status_code == 200, response.text
+    db.users.update_one({"email": "admin@gmail.com"}, {"$set": {"role": "SUPER_ADMIN"}})
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 

@@ -58,7 +58,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LeafAssessmentScreen(treeId: String, onBack: () -> Unit, onStarted: (assessmentId: String) -> Unit) {
+fun LeafAssessmentScreen(treeId: String, onBack: () -> Unit, onOpenLeafGuide: () -> Unit = {}, onStarted: (assessmentId: String) -> Unit) {
     val viewModel = geoViewModel(key = "leaf_$treeId") { c, _ ->
         LeafAssessmentViewModel(
             treeId = treeId,
@@ -102,6 +102,7 @@ fun LeafAssessmentScreen(treeId: String, onBack: () -> Unit, onStarted: (assessm
             TopAppBar(
                 title = { Text("Assess Leaf") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                actions = { TextButton(onClick = onOpenLeafGuide) { Text("Guide") } },
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
@@ -148,7 +149,7 @@ private fun AvailabilityBanner(availability: AiAvailability, onRefresh: () -> Un
         Spacer(Modifier.size(8.dp))
         Text(
             when (availability) {
-                is AiAvailability.Ready -> availability.modelDisplayName + (availability.modelVersion?.let { " · v$it" } ?: "") + " · on this phone"
+                is AiAvailability.Ready -> "On-device assessment is ready"
                 AiAvailability.Checking -> ""
                 else -> "On-device model"
             },
@@ -159,7 +160,7 @@ private fun AvailabilityBanner(availability: AiAvailability, onRefresh: () -> Un
         if (availability !is AiAvailability.Ready && availability != AiAvailability.Checking) TextButton(onClick = onRefresh) { Text("Check again") }
     }
     when (availability) {
-        is AiAvailability.NotReady -> Notice(availability.message, GeoColors.ClayLight)
+        is AiAvailability.NotReady -> Notice("Leaf assessment is unavailable right now. Try again later or contact your project administrator.", GeoColors.ClayLight)
         else -> Unit
     }
 }

@@ -58,7 +58,9 @@ services:
       GEO_TREE_CODE_REVISION: ${GEO_TREE_CODE_REVISION:-unknown}
       APK_BUILDER_URL: http://apk-builder:8020
     ports:
-      - "127.0.0.1:${GEO_TREE_API_HOST_PORT:-8000}:8000"
+      # Keep loopback as the safe default. Local phone testing can set this to the PC's
+      # verified Wi-Fi IPv4 in the ignored .env without publishing the API to every interface.
+      - "${GEO_TREE_API_BIND_ADDRESS:-127.0.0.1}:${GEO_TREE_API_HOST_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
       interval: 10s

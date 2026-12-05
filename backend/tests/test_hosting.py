@@ -87,6 +87,8 @@ class Memory:
 
 def _login(client):
     response = client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": "admin123"})
+    # Retraining is Super Admin only (role is read from MongoDB per request).
+    client.app.state.db.users.update_one({"email": "admin@gmail.com"}, {"$set": {"role": "SUPER_ADMIN"}})
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 

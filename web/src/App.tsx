@@ -1,7 +1,8 @@
 import { lazy, Suspense, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
-import { isAdminRole, useAuth } from "./auth/AuthContext";
+import { isAdminRole, isSuperAdminRole, useAuth } from "./auth/AuthContext";
+import { AccessRestricted } from "./components/AccessRestricted";
 import { EmptyState, Skeleton } from "./components/ui/Display";
 import { ActivityPage } from "./features/activity/ActivityPage";
 import { AIModelPage } from "./features/ai-models/AIModelPage";
@@ -10,6 +11,7 @@ import { LoginPage } from "./features/auth/LoginPage";
 import { ClassImagesPage } from "./features/classifiers/ClassImagesPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { ImagesPage } from "./features/images/ImagesPage";
+import { HelpCenterPage } from "./features/help/HelpCenterPage";
 import { MobileSettingsPage } from "./features/mobile/MobileSettingsPage";
 import { TreesPage } from "./features/trees/TreesPage";
 import { UsersPage } from "./features/users/UsersPage";
@@ -31,6 +33,13 @@ function RequireAdmin({ children }: { children: ReactNode }) {
   const location = useLocation();
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (!isAdminRole(user.role)) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+}
+
+/** Super Admin-only pages render an explanation instead of privileged content for normal Admins. */
+function RequireSuperAdmin({ children, feature }: { children: ReactNode; feature?: string }) {
+  const { user } = useAuth();
+  if (!isSuperAdminRole(user?.role)) return <AccessRestricted feature={feature} />;
   return <>{children}</>;
 }
 
@@ -62,12 +71,13 @@ export function App() {
         <Route path="field-evidence/map" element={<Lazy><EvidenceMapPage /></Lazy>} />
         <Route path="assessments" element={<AssessmentsPage />} />
         <Route path="images" element={<ImagesPage />} />
+        <Route path="help" element={<HelpCenterPage />} />
         <Route path="ai-model" element={<AIModelPage />} />
         <Route path="classifiers" element={<Navigate to="/ai-model?tab=classifier" replace />} />
         <Route path="classifiers/:classId" element={<ClassImagesPage />} />
         <Route path="models" element={<Navigate to="/ai-model?tab=models" replace />} />
-        <Route path="mobile" element={<MobileSettingsPage />} />
-        <Route path="users" element={<UsersPage />} />
+        <Route path="mobile" element={<RequireSuperAdmin feature="APK Management"><MobileSettingsPage /></RequireSuperAdmin>} />
+        <Route path="users" element={<RequireSuperAdmin feature="Account Management"><UsersPage /></RequireSuperAdmin>} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="*" element={<EmptyState title="Page not found" description="This page does not exist in VANE." />} />
       </Route>

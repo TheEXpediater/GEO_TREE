@@ -70,16 +70,16 @@ fun LeafStatusCard(
                         .testTag("leaf_status_latest"),
                 ) {
                     Text(conditionText(latest), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    latest.confidence?.let { Text(confidenceText(it), style = MaterialTheme.typography.titleMedium) }
+                    latest.confidence?.let { Text("Model confidence score: ${confidenceText(it)}", style = MaterialTheme.typography.titleMedium) }
+                    Text("AI-assisted indication, not a diagnosis.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         "Latest scan · ${Formatters.shortDateTime(latest.createdAt)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Text(modelText(latest), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            if (availability is AiAvailability.NotReady) Text(availability.message, style = MaterialTheme.typography.bodySmall)
+            if (availability is AiAvailability.NotReady) Text("Leaf assessment is unavailable right now. Try again later.", style = MaterialTheme.typography.bodySmall)
             FilledTonalButton(onClick = onAssess, modifier = Modifier.fillMaxWidth().testTag("assess_leaf")) {
                 Icon(painterResource(R.drawable.ic_leaf), contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.size(8.dp))

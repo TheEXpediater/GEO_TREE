@@ -129,6 +129,7 @@ fun GpsCard(
             if (fix?.altitudeMeters != null) CoordinateRow("Altitude", Formatters.altitude(fix.altitudeMeters), tag = "gps_altitude")
             CoordinateRow("Captured at", fix?.let { Formatters.dateTime(it.capturedAt) }, tag = "gps_time", monospace = false)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text("Good: 5 m or better · Acceptable: above 5 m through 10 m · Low: above 10 m", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             GpsGuidance(location, onRequestPermission, onOpenLocationSettings)
             FilledTonalButton(
                 onClick = onAcquire,
@@ -166,7 +167,7 @@ private fun GpsGuidance(location: LocationState, onRequestPermission: () -> Unit
     when (location) {
         is LocationState.PermissionRequired -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                if (location.denied) "Location permission was denied. GEO Tree needs precise location to geotag trees."
+                if (location.denied) "Location permission was denied. VANE needs precise location to geotag trees."
                 else "Allow location access to record where this tree stands.",
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -179,7 +180,7 @@ private fun GpsGuidance(location: LocationState, onRequestPermission: () -> Unit
         is LocationState.Error -> Text(location.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         is LocationState.Ready -> {
             if (location.approximateOnly) {
-                Warning("Only approximate location is allowed. Enable Precise location for GEO Tree in Settings for usable tree coordinates.")
+                Warning("Only approximate location is allowed. Enable Precise location for VANE in Settings for usable tree coordinates.")
             }
             when (location.fix.quality) {
                 GpsQuality.LOW -> Warning(GpsAccuracyPolicy.LOW_ACCURACY_MESSAGE)

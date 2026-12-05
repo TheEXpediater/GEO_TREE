@@ -2,4 +2,5 @@
 <resources>
     <color name="geo_forest">#1F3D2B</color>
     <color name="geo_sand">#F4EEDF</color>
+    <color name="vane_icon_background">#F7F8ED</color>
 </resources>

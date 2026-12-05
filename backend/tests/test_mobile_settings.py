@@ -50,7 +50,15 @@ def mclient(mobile_settings, db) -> Iterator[TestClient]:
 
 
 @pytest.fixture
-def admin(mclient) -> dict[str, str]:
+def admin(mclient, db) -> dict[str, str]:
+    """A signed-in Super Admin: every Mobile Settings route is Super Admin only."""
+    headers = headers_for(mclient, "admin@gmail.com", "admin123")
+    db.users.update_one({"email": "admin@gmail.com"}, {"$set": {"role": roles.SUPER_ADMIN}})
+    return headers
+
+
+@pytest.fixture
+def plain_admin(mclient) -> dict[str, str]:
     return headers_for(mclient, "admin@gmail.com", "admin123")
 
 
@@ -173,16 +181,18 @@ def test_registration_without_a_served_apk_is_refused(mclient, superadmin):
     assert response.status_code == 409 and response.json()["error"]["code"] == "NO_SERVED_APK"
 
 
-def test_mobile_settings_roles(mclient, db, admin, dist):
+def test_mobile_settings_roles(mclient, db, plain_admin, superadmin, dist):
     serve(dist)
     add_user(db, "tester@example.com", roles.FIELD_TESTER)
     tester = headers_for(mclient, "tester@example.com")
     for path in ("/overview", "/releases", "/model", "/dataset", "/dataset/archives"):
         assert mclient.get(BASE + path).status_code == 401
         assert mclient.get(BASE + path, headers=tester).status_code == 403
-        assert mclient.get(BASE + path, headers=admin).status_code == 200
+        denied = mclient.get(BASE + path, headers=plain_admin)
+        assert denied.status_code == 403 and denied.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED"
+        assert mclient.get(BASE + path, headers=superadmin).status_code == 200
     # Registering a release is Super Admin only.
-    response = mclient.post(f"{BASE}/releases", json={"baseline": True}, headers=admin)
+    response = mclient.post(f"{BASE}/releases", json={"baseline": True}, headers=plain_admin)
     assert response.status_code == 403 and response.json()["error"]["code"] == "SUPER_ADMIN_REQUIRED"
 
 
@@ -355,7 +365,9 @@ def test_archive_upload_rejects_non_zip_and_oversize(mclient, admin, db, mobile_
         assert response.status_code == 413 and response.json()["error"]["code"] == "ARCHIVE_TOO_LARGE"
 
 
-def test_archive_upload_disabled_without_archive_dir(client, auth_headers):
+def test_archive_upload_disabled_without_archive_dir(client, db):
+    add_user(db, "super@example.com", roles.SUPER_ADMIN)
+    auth_headers = headers_for(client, "super@example.com")
     response = client.post(f"{BASE}/dataset/archives", headers=auth_headers, files={"file": ("a.zip", b"x", "application/zip")})
     assert response.status_code == 503 and response.json()["error"]["code"] == "DATASET_ARCHIVES_DISABLED"
 

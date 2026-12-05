@@ -28,10 +28,10 @@ import com.geotree.app.core.database.SyncStatus
 import com.geotree.app.core.location.GpsQuality
 
 @Composable
-fun GeoTreeLogo(modifier: Modifier = Modifier, size: Dp = 96.dp) {
+fun VaneMark(modifier: Modifier = Modifier, size: Dp = 96.dp) {
     Image(
-        painter = painterResource(R.drawable.ic_geo_tree_logo),
-        contentDescription = "GEO Tree logo",
+        painter = painterResource(R.drawable.vane_app_mark),
+        contentDescription = "VANE mark with green leaves and a red location pin",
         modifier = modifier.size(size),
     )
 }

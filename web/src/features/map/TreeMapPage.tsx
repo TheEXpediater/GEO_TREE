@@ -150,6 +150,7 @@ export function TreeMapPage() {
       {map.error && !map.data ? (
         <ErrorState error={map.error} onRetry={() => map.refetch()} />
       ) : (
+        <div data-tour="tree-map">
         <MapLayout
           map={
             <>
@@ -170,6 +171,7 @@ export function TreeMapPage() {
             selected ? <TreeDetail tree={selected} onClose={() => select(null)} /> : map.data ? <TreeList data={map.data} onSelect={select} /> : <div className="p-5"><Spinner /></div>
           }
         />
+        </div>
       )}
       </>}
     </div>

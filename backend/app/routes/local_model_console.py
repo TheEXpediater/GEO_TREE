@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import require_admin
+from app.auth.dependencies import require_admin, require_super_admin
 from app.errors import ApiError
 
 router = APIRouter(prefix="/api/v1/local-model-console", tags=["local model console"], dependencies=[Depends(require_admin)])
@@ -94,7 +94,7 @@ def list_snapshots(console: Any = Depends(_console)) -> dict[str, Any]:
 
 
 @router.post("/training-runs", status_code=202)
-def start_training(body: dict[str, Any], console: Any = Depends(_console)) -> dict[str, Any]:
+def start_training(body: dict[str, Any], console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     snapshot_id = str(body.get("snapshotId", ""))
     seed = body.get("seed", 42)
     if not isinstance(seed, int) or isinstance(seed, bool):
@@ -103,32 +103,32 @@ def start_training(body: dict[str, Any], console: Any = Depends(_console)) -> di
 
 
 @router.get("/training-runs")
-def list_runs(console: Any = Depends(_console)) -> dict[str, Any]:
+def list_runs(console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     return console.list_runs()
 
 
 @router.get("/training-runs/{run_id}")
-def get_run(run_id: str, console: Any = Depends(_console)) -> dict[str, Any]:
+def get_run(run_id: str, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     return console.get_run(run_id)
 
 
 @router.post("/training-runs/{run_id}/cancel")
-def cancel_run(run_id: str, console: Any = Depends(_console)) -> dict[str, Any]:
+def cancel_run(run_id: str, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     return console.cancel_run(run_id)
 
 
 @router.get("/models")
-def models(console: Any = Depends(_console)) -> dict[str, Any]:
+def models(console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     return console.models()
 
 
 @router.post("/models/{version}/approve")
-def approve_model(version: int, console: Any = Depends(_console)) -> dict[str, Any]:
+def approve_model(version: int, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     return console.approve_model(version)
 
 
 @router.post("/apk-builds", status_code=202)
-def build_apk(body: dict[str, Any], console: Any = Depends(_console)) -> dict[str, Any]:
+def build_apk(body: dict[str, Any], console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     version = body.get("modelVersion")
     if not isinstance(version, int) or isinstance(version, bool):
         raise ApiError(422, "INVALID_MODEL_VERSION", "Choose an integer model version.")
@@ -142,39 +142,39 @@ def build_apk(body: dict[str, Any], console: Any = Depends(_console)) -> dict[st
 
 
 @router.get("/apk-builds")
-def list_apk_builds(console: Any = Depends(_console)) -> dict[str, Any]:
+def list_apk_builds(console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     return console.list_builds()
 
 
 @router.get("/apk-builds/cache/{version}")
-def cached_apk(version: int, console: Any = Depends(_console)) -> dict[str, Any]:
+def cached_apk(version: int, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     build = console.cached_build(version)
     return {"status": "READY" if build else "MISS", "build": build}
 
 
 @router.get("/apk-builds/{build_id}")
-def get_apk_build(build_id: str, console: Any = Depends(_console)) -> dict[str, Any]:
+def get_apk_build(build_id: str, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     return console.get_build(build_id)
 
 
 @router.get("/apk-builds/{build_id}/download")
-def download_apk(build_id: str, console: Any = Depends(_console)) -> FileResponse:
+def download_apk(build_id: str, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> FileResponse:
     path, media_type = console.apk_file(build_id)
     return FileResponse(path, media_type=media_type, filename=path.name)
 
 
 @router.get("/releases")
-def releases(console: Any = Depends(_console)) -> dict[str, Any]:
+def releases(console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
     return console.list_releases()
 
 
 @router.get("/releases/{release_id}/download")
-def download_release(release_id: str, console: Any = Depends(_console)) -> FileResponse:
+def download_release(release_id: str, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> FileResponse:
     path, media_type = console.release_file(release_id)
     return FileResponse(path, media_type=media_type, filename=path.name)
 
 
 @router.get("/releases/{release_id}/download-zip")
-def download_release_zip(release_id: str, console: Any = Depends(_console)) -> FileResponse:
+def download_release_zip(release_id: str, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> FileResponse:
     path, media_type = console.release_file(release_id, archive=True)
     return FileResponse(path, media_type=media_type, filename=path.name)

@@ -18,6 +18,14 @@ fun conditionText(record: LeafAssessmentEntity): String = when (record.status) {
     AssessmentStatus.PENDING, AssessmentStatus.PROCESSING -> "Processing…"
 }
 
+/** Public-facing failure copy. Technical inference details remain stored for support and audit. */
+fun failureMessage(record: LeafAssessmentEntity): String = when (record.errorCode) {
+    "IMAGE_MISSING", "IMAGE_READ_FAILED", "INVALID_IMAGE" -> "This photo could not be read. Choose a clear image and try again."
+    "MODEL_NOT_READY", "MODEL_LOAD_FAILED", "MODEL_INTEGRITY_FAILED", "INFERENCE_FAILED" ->
+        "Leaf assessment is unavailable right now. Try again later or contact your project administrator."
+    else -> "This scan did not produce a result. The attempt and its photo remain in this tree's history."
+}
+
 /** "DINOv2 ViT-S/14 · v2", or a plain statement when the scan never reached the model. */
 fun modelText(record: LeafAssessmentEntity): String {
     val name = record.modelDisplayName ?: record.modelName ?: return "Not processed by the model"
@@ -42,8 +50,8 @@ fun syncLabel(record: LeafAssessmentEntity): String = when {
 
 /** One history row: "Spotting · 94%", "Uncertain · Healthy 48%", "Failed", "Processing…". */
 fun historyTitle(record: LeafAssessmentEntity): String = when (record.status) {
-    AssessmentStatus.COMPLETED -> listOfNotNull(record.className ?: "Unknown", record.confidence?.let(::confidenceText)).joinToString(" · ")
-    AssessmentStatus.UNCERTAIN -> "Uncertain · ${record.className ?: "Unknown"}" + (record.confidence?.let { " ${confidenceText(it)}" } ?: "")
+    AssessmentStatus.COMPLETED -> listOfNotNull(record.className ?: "Unknown", record.confidence?.let { "score ${confidenceText(it)}" }).joinToString(" · ")
+    AssessmentStatus.UNCERTAIN -> "Uncertain · ${record.className ?: "Unknown"}" + (record.confidence?.let { " · score ${confidenceText(it)}" } ?: "")
     AssessmentStatus.FAILED -> "Not assessed"
     AssessmentStatus.PENDING, AssessmentStatus.PROCESSING -> "Processing…"
 }
@@ -51,7 +59,7 @@ fun historyTitle(record: LeafAssessmentEntity): String = when (record.status) {
 fun assessmentCountText(count: Int): String = if (count == 1) "1 assessment" else "$count assessments"
 
 fun availabilityPill(availability: AiAvailability): Pair<String, PillTone> = when (availability) {
-    AiAvailability.Checking -> "Checking AI…" to PillTone.Neutral
-    is AiAvailability.Ready -> "AI ready" to PillTone.Good
-    is AiAvailability.NotReady -> "Model not ready" to PillTone.Warning
+    AiAvailability.Checking -> "Checking assessment…" to PillTone.Neutral
+    is AiAvailability.Ready -> "Assessment ready" to PillTone.Good
+    is AiAvailability.NotReady -> "Assessment unavailable" to PillTone.Warning
 }

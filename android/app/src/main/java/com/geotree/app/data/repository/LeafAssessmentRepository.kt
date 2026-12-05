@@ -4,6 +4,7 @@ import com.geotree.app.core.ai.LeafClassifier
 import com.geotree.app.core.ai.LeafInferenceErrors
 import com.geotree.app.core.ai.LeafModelInfo
 import com.geotree.app.core.database.AssessmentStatus
+import com.geotree.app.core.database.AssessmentWithTreeCode
 import com.geotree.app.core.database.LeafAssessmentDao
 import com.geotree.app.core.database.LeafAssessmentEntity
 import com.geotree.app.core.database.SyncStatus
@@ -38,6 +39,8 @@ class LeafAssessmentRepository(
     private val newId: () -> String = { UUID.randomUUID().toString() },
 ) {
     fun observeHistory(treeId: String): Flow<List<LeafAssessmentEntity>> = dao.observeAssessmentsForTree(treeId)
+
+    fun observeAllWithTreeCode(): Flow<List<AssessmentWithTreeCode>> = dao.observeAllWithTreeCode()
 
     fun observeLatestResult(treeId: String): Flow<LeafAssessmentEntity?> = dao.observeLatestCompletedAssessment(treeId)
 

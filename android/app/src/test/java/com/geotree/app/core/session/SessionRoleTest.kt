@@ -40,7 +40,8 @@ class SessionRoleTest {
 
     @Test
     fun `roles have readable labels and unknown roles are shown as sent`() {
-        assertEquals("Field Tester", Session("t", "a@b.c", 0, role = "FIELD_TESTER").roleLabel)
+        // The mobile UI labels a field tester "User"; the stored role stays FIELD_TESTER.
+        assertEquals("User", Session("t", "a@b.c", 0, role = "FIELD_TESTER").roleLabel)
         assertEquals("Admin", Session("t", "a@b.c", 0, role = "ADMIN").roleLabel)
         assertEquals("Super Admin", Session("t", "a@b.c", 0, role = "SUPER_ADMIN").roleLabel)
         assertEquals("AUDITOR", Session("t", "a@b.c", 0, role = "AUDITOR").roleLabel)

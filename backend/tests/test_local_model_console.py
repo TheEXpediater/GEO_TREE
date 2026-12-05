@@ -43,6 +43,8 @@ def _console_client(tmp_path, db, fake_extractor: FakeExtractor, login_password:
     with TestClient(create_app(settings=app_settings, database=db, feature_extractor=fake_extractor)) as client:
         login = client.post("/api/v1/auth/login", json={"email": "admin@gmail.com", "password": login_password})
         assert login.status_code == 200
+        # Training and APK endpoints are Super Admin only; the role is read from MongoDB per request.
+        db.users.update_one({"email": "admin@gmail.com"}, {"$set": {"role": "SUPER_ADMIN"}})
         headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
         class_list = client.get("/api/v1/admin/classifiers", headers=headers).json()["items"]
         classes = {row["name"]: row["id"] for row in class_list}
@@ -132,7 +134,7 @@ def test_local_admin_password_recovery_authenticates_and_survives_app_restart(tm
         assert reset_existing_local_admin_password(db, "ADMIN@GMAIL.COM", new_password) == "admin@gmail.com"
 
         account_after = db.users.find_one({"email": "admin@gmail.com"})
-        assert account_after["role"] == account_before["role"] == "ADMIN"
+        assert account_after["role"] == account_before["role"] == "SUPER_ADMIN"
         assert account_after["display_name"] == account_before["display_name"]
         assert account_after["password_hash"] != account_before["password_hash"]
         assert account_after["password_hash"].startswith("$2")

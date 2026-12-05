@@ -124,11 +124,16 @@ class AssessmentDetailTest {
 
     @Test
     fun `display rules never invent a class or model`() {
-        assertEquals("Spotting · 94%", historyTitle(record(AssessmentStatus.COMPLETED)))
-        assertEquals("Uncertain · Healthy 48%", historyTitle(record(AssessmentStatus.UNCERTAIN, "Healthy", 0.48f)))
+        assertEquals("Spotting · score 94%", historyTitle(record(AssessmentStatus.COMPLETED)))
+        assertEquals("Uncertain · Healthy · score 48%", historyTitle(record(AssessmentStatus.UNCERTAIN, "Healthy", 0.48f)))
         assertEquals("Uncertain · closest: Healthy", conditionText(record(AssessmentStatus.UNCERTAIN, "Healthy", 0.48f)))
         assertEquals("Not assessed", historyTitle(record(AssessmentStatus.FAILED, null, null)))
         assertEquals("Assessment unavailable", conditionText(record(AssessmentStatus.FAILED, null, null)))
+        assertEquals(
+            "Leaf assessment is unavailable right now. Try again later or contact your project administrator.",
+            failureMessage(record(AssessmentStatus.FAILED, null, null).copy(errorCode = "INFERENCE_FAILED", errorMessage = "DINOv2 ONNX session failed")),
+        )
+        assertFalse(failureMessage(record(AssessmentStatus.FAILED, null, null).copy(errorMessage = "DINOv2 checksum mismatch")).contains("DINOv2"))
         assertEquals("Not processed by the model", modelText(record(AssessmentStatus.FAILED, null, null)))
         assertEquals("Processing…", historyTitle(record(AssessmentStatus.PROCESSING, null, null)))
         assertEquals("Completed" to PillTone.Good, statusLabel(AssessmentStatus.COMPLETED))

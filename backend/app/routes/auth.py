@@ -41,6 +41,12 @@ def login(body: LoginRequest, request: Request, db: Database = Depends(get_db), 
     if not roles.is_active(user):
         audit.record(db, user, "auth.login_suspended", f"Suspended account {email} tried to sign in", "user", str(user["_id"]))
         raise ApiError(403, "ACCOUNT_SUSPENDED", "This account is suspended. Contact a GEO Tree administrator.")
+    if body.platform == "web" and not roles.is_admin(user):
+        # One identity and one role source: the Android app keeps working for this account, while
+        # the web portal refuses to issue a session. Admin APIs already reject this role.
+        audit.record(db, user, "auth.login_web_denied", f"Field Tester {email} was refused web sign-in", "user", str(user["_id"]))
+        raise ApiError(403, "WEB_ADMIN_ONLY",
+                       "This account is for the GEO Tree Android field app. The web administration requires an Admin account.")
     token, expires_at = create_access_token(user["email"], settings.jwt_secret, settings.jwt_expire_minutes)
     user_repository.record_login(db, user["_id"], datetime.now(timezone.utc))
     audit.record(db, user, "auth.login", f"{email} signed in", "user", str(user["_id"]))

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBF9F0"/><stop offset="1" stop-color="#EAF0E4"/></linearGradient>
+ <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F2F5EC"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#1F3D2B" flood-opacity=".12"/></filter>
+</defs>
+<rect width="800" height="600" fill="url(#bg)"/>
+<circle cx="680" cy="100" r="92" fill="#DDE9D6" opacity=".72"/>
+<circle cx="100" cy="490" r="125" fill="#E7EEDC" opacity=".75"/>
+<ellipse cx="405" cy="520" rx="280" ry="38" fill="#D7E1CF" opacity=".7"/>
+
+<g filter="url(#shadow)"><rect x="185" y="78" width="430" height="440" rx="28" fill="url(#panel)" stroke="#D4DECF" stroke-width="3"/></g>
+<rect x="222" y="116" width="356" height="64" rx="15" fill="#E8F0E2"/>
+<path d="M275 208 V452" stroke="#A9BE9B" stroke-width="7" stroke-linecap="round"/>
+<g><circle cx="275" cy="230" r="22" fill="#4F6B2F"/><path d="M265 230 L273 238 L287 221" fill="none" stroke="#FFFDF7" stroke-width="5" stroke-linecap="round"/><circle cx="275" cy="321" r="22" fill="#C9A35B"/><path d="M265 321 H285 M275 311 V331" stroke="#FFFDF7" stroke-width="5" stroke-linecap="round"/><circle cx="275" cy="412" r="22" fill="#A65A32"/><path d="M264 412 H286" stroke="#FFFDF7" stroke-width="5" stroke-linecap="round"/></g>
+<g fill="#DDE7D6"><rect x="320" y="211" width="245" height="62" rx="14"/><rect x="320" y="302" width="245" height="62" rx="14"/><rect x="320" y="393" width="245" height="62" rx="14"/></g>
+<g fill="#6F8B4D"><rect x="342" y="229" width="145" height="9" rx="4"/><rect x="342" y="248" width="105" height="7" rx="3"/><rect x="342" y="320" width="168" height="9" rx="4"/><rect x="342" y="339" width="120" height="7" rx="3"/><rect x="342" y="411" width="137" height="9" rx="4"/><rect x="342" y="430" width="92" height="7" rx="3"/></g>
+<g fill="#A65A32"><circle cx="533" cy="233" r="7"/><circle cx="533" cy="324" r="7"/><circle cx="533" cy="415" r="7"/></g>
+</svg>

@@ -12,7 +12,7 @@ Open **http://localhost:5173**. The API is **http://localhost:8000** and local M
 
 ### Sign-in and password recovery
 
-The web console uses the existing GEO Tree administrator login. Accounts are in the local backend authentication database `geo_tree`, collection `users`; console datasets and model metadata are in `geo_tree_model_console`, which does not have a separate account collection. Sign in with the email and password of an existing active Admin or Super Admin. The development seed account is created only when its configured email is absent; it never resets an existing account's password. In this checkout, `admin@gmail.com` exists as an active Admin, but its saved password hash does not match the configured seed password.
+The web console uses the existing GEO Tree administrator login. Accounts are in the local backend authentication database `geo_tree`, collection `users`; console datasets and model metadata are in `geo_tree_model_console`, which does not have a separate account collection. Sign in with the email and password of an existing active account. Dataset curation is available to Admins, but training runs, model approval, APK builds and release downloads require a **Super Admin** (the same rule as the production web administration). The development seed account is created only when its configured email is absent; it never resets an existing account's password. In this checkout, `admin@gmail.com` exists as an active Admin, but its saved password hash does not match the configured seed password.
 
 If you do not know that account's current password, explicitly reset its password in the interactive terminal:
 

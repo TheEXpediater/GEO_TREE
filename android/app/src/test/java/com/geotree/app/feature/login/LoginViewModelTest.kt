@@ -49,53 +49,61 @@ class LoginViewModelTest {
         storeScope.cancel()
     }
 
-    private fun viewModel(email: String = "admin@gmail.com", password: String = "admin123") = LoginViewModel(
-        authRepository = AuthRepository({ server }, sessionStore),
-        serverDescription = { "http://10.0.2.2:8000" },
-        afterSignIn = { afterSignInCalls++ },
-        prefillEmail = email,
-        prefillPassword = password,
-    )
+    private fun viewModel(email: String? = "admin@gmail.com", password: String? = "admin123"): LoginViewModel {
+        return LoginViewModel(
+            authRepository = AuthRepository({ server }, sessionStore),
+            afterSignIn = { afterSignInCalls++ },
+        ).also { vm ->
+            email?.let(vm::onEmailChange)
+            password?.let(vm::onPasswordChange)
+        }
+    }
 
     @Test
-    fun `debug build prefills the email from the Gradle property`() {
-        assertTrue(BuildConfig.DEBUG)
-        assertEquals("admin@gmail.com", BuildConfig.DEV_EMAIL)
-        val state = viewModel(BuildConfig.DEV_EMAIL, BuildConfig.DEV_PASSWORD).state.value
-        assertEquals("admin@gmail.com", state.email)
-        // The password comes only from -Pgeotree.prefillPassword (empty when not supplied).
-        assertEquals(BuildConfig.DEV_PASSWORD, state.password)
+    fun `login fields start empty when no values are supplied`() {
+        val state = viewModel(email = null, password = null).state.value
+        assertEquals("", state.email)
+        assertEquals("", state.password)
         assertFalse(state.passwordVisible)
     }
 
     @Test
-    fun `local default debug build prefills the development password`() {
-        // CLAUDE.md: debug builds against the local backend prefill admin123; hosted builds do not.
-        assertEquals("http://10.0.2.2:8000", BuildConfig.DEFAULT_BASE_URL)
-        assertEquals("admin123", BuildConfig.DEV_PASSWORD)
-        assertEquals("admin123", viewModel(BuildConfig.DEV_EMAIL, BuildConfig.DEV_PASSWORD).state.value.password)
-    }
+    fun `explicit debug prefill populates fields without submitting`() {
+        val values = resolveLoginPrefill(true, "email-from-local-config", "password-from-local-config")
+        val vm = viewModel(values.email, values.password)
+        val state = vm.state.value
 
-    @Test
-    fun `prefilled credentials are never submitted automatically`() = runTest(dispatcher) {
-        val vm = viewModel("admin@gmail.com", "supplied-by-gradle-property")
-        vm.awaitIdle()
-
-        assertEquals("supplied-by-gradle-property", vm.state.value.password)
-        assertFalse(vm.state.value.isLoading)
+        assertEquals("email-from-local-config", state.email)
+        assertEquals("password-from-local-config", state.password)
+        assertFalse(state.passwordVisible)
+        assertFalse(state.isLoading)
+        assertFalse(state.signedIn)
+        assertEquals(0, server.loginCalls)
         assertEquals(0, afterSignInCalls)
-        assertNull(sessionStore.current())
     }
 
     @Test
-    fun `missing password property leaves the field empty and asks for it`() = runTest(dispatcher) {
-        val vm = viewModel("admin@gmail.com", "")
+    fun `prefill is empty unless explicitly enabled with both values`() {
+        assertEquals(LoginPrefill("", ""), resolveLoginPrefill(false, "local-email", "local-password"))
+        assertEquals(LoginPrefill("", ""), resolveLoginPrefill(true, "local-email", ""))
+    }
+
+    @Test
+    fun `debug build keeps the standard emulator backend default`() {
+        assertTrue(BuildConfig.DEBUG)
+        assertEquals("http://10.0.2.2:8000", BuildConfig.DEFAULT_BASE_URL)
+    }
+
+    @Test
+    fun `empty fields ask for user input without network calls`() = runTest(dispatcher) {
+        val vm = viewModel(email = null, password = null)
         assertEquals("", vm.state.value.password)
 
         vm.submit()
         vm.awaitIdle()
 
         assertNotNull(vm.state.value.passwordError)
+        assertEquals(0, server.loginCalls)
         assertEquals(0, afterSignInCalls)
     }
 
@@ -128,7 +136,7 @@ class LoginViewModelTest {
     }
 
     @Test
-    fun `unreachable server shows a network error naming the server`() = runTest(dispatcher) {
+    fun `unreachable server shows a friendly network error without exposing endpoint`() = runTest(dispatcher) {
         server.loginFailure = IOException("Failed to connect")
         val vm = viewModel()
         vm.submit()
@@ -136,7 +144,9 @@ class LoginViewModelTest {
 
         val message = vm.state.value.errorMessage
         assertNotNull(message)
-        assertTrue(message!!.contains("http://10.0.2.2:8000"))
+        assertTrue(message!!.contains("Check your internet connection"))
+        assertTrue(message.contains("saved field records stay on this device"))
+        assertFalse(message.contains("10.0.2.2"))
         assertFalse(vm.state.value.isLoading)
     }
 

@@ -9,6 +9,7 @@ import com.geotree.app.core.ai.LeafInferenceErrors
 import com.geotree.app.core.ai.LeafModelInfo
 import com.geotree.app.core.ai.LeafPrediction
 import com.geotree.app.core.database.AssessmentStatus
+import com.geotree.app.core.database.AssessmentWithTreeCode
 import com.geotree.app.core.database.LeafAssessmentDao
 import com.geotree.app.core.database.LeafAssessmentEntity
 import com.geotree.app.core.database.SyncStatus
@@ -97,6 +98,8 @@ class FakeLeafAssessmentDao : LeafAssessmentDao {
     val writes = mutableListOf<LeafAssessmentEntity>()
 
     private val newestFirst = compareByDescending<LeafAssessmentEntity> { it.createdAt }.thenByDescending { it.id }
+
+    override fun observeAllWithTreeCode(): Flow<List<AssessmentWithTreeCode>> = rows.map { emptyList() }
 
     override fun observeAssessmentsForTree(treeId: String): Flow<List<LeafAssessmentEntity>> =
         rows.map { all -> all.values.filter { it.treeId == treeId }.sortedWith(newestFirst) }

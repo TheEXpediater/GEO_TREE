@@ -21,18 +21,20 @@ data class LoginUiState(
     val signedIn: Boolean = false,
 )
 
-/**
- * @param prefillEmail / [prefillPassword] come from BuildConfig and are empty in release builds.
- */
+data class LoginPrefill(val email: String, val password: String)
+
+fun resolveLoginPrefill(enabled: Boolean, email: String, password: String): LoginPrefill =
+    if (enabled && email.isNotBlank() && password.isNotEmpty()) LoginPrefill(email, password)
+    else LoginPrefill(email = "", password = "")
+
 class LoginViewModel(
     private val authRepository: AuthRepository,
-    private val serverDescription: suspend () -> String,
     private val afterSignIn: () -> Unit,
-    prefillEmail: String,
-    prefillPassword: String,
+    initialEmail: String = "",
+    initialPassword: String = "",
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(LoginUiState(email = prefillEmail, password = prefillPassword))
+    private val _state = MutableStateFlow(LoginUiState(email = initialEmail, password = initialPassword))
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
 
     fun onEmailChange(value: String) = _state.update { it.copy(email = value, emailError = null, errorMessage = null) }
@@ -56,7 +58,7 @@ class LoginViewModel(
             val message = when (result) {
                 is LoginResult.Success -> null
                 LoginResult.InvalidCredentials -> "Incorrect email or password."
-                is LoginResult.Unreachable -> "Cannot reach the GEO Tree server at ${serverDescription()}. Check that the backend is running, or change the server."
+                is LoginResult.Unreachable -> "Can't connect right now. Check your internet connection and try again. Your saved field records stay on this device."
                 is LoginResult.ServerError -> result.message
             }
             if (result is LoginResult.Success) afterSignIn()

@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="400dp"
+    android:height="900dp"
+    android:viewportWidth="400"
+    android:viewportHeight="900">
+
+    <!-- Faint botanical wash stays at the outer edges; the screen's cream theme is the base. -->
+    <path android:fillColor="#0E618B49" android:pathData="M0,0 C42,5 88,25 112,60 C76,64 30,45 0,24 Z" />
+    <path android:fillColor="#12618B49" android:pathData="M0,18 C12,53 18,92 8,126 C-6,96 -10,56 0,18 Z" />
+    <path android:fillColor="#10618B49" android:pathData="M8,38 C46,46 76,68 92,98 C58,90 28,68 8,38 Z" />
+    <path android:fillColor="#0F618B49" android:pathData="M400,0 C356,4 320,24 298,58 C336,62 376,42 400,22 Z" />
+    <path android:fillColor="#12618B49" android:pathData="M400,16 C390,52 386,90 396,126 C410,94 410,54 400,16 Z" />
+    <path android:fillColor="#10618B49" android:pathData="M392,38 C356,46 326,68 310,98 C344,90 374,68 392,38 Z" />
+
+    <path android:fillColor="#0C618B49" android:pathData="M0,210 C28,224 54,254 68,290 C38,274 14,244 0,210 Z" />
+    <path android:fillColor="#0B618B49" android:pathData="M400,214 C372,228 346,258 332,294 C362,278 386,248 400,214 Z" />
+
+    <path android:fillColor="#0C8EAA68" android:pathData="M0,764 C82,730 130,756 202,790 C278,826 336,818 400,780 L400,900 L0,900 Z" />
+    <path android:fillColor="#108EAA68" android:pathData="M0,818 C68,786 132,798 198,830 C270,864 336,850 400,820 L400,900 L0,900 Z" />
+    <path android:fillColor="#0B5E7A42" android:pathData="M0,860 C84,832 146,842 220,868 C292,892 344,884 400,860 L400,900 L0,900 Z" />
+
+    <path android:fillColor="#11618B49" android:pathData="M0,650 C32,664 58,692 68,726 C40,710 16,684 0,650 Z" />
+    <path android:fillColor="#10618B49" android:pathData="M400,644 C368,660 342,690 332,726 C360,708 384,678 400,644 Z" />
+</vector>

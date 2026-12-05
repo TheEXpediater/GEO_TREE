@@ -31,9 +31,9 @@ try {
     Write-Host 'Verified target: geo_tree Compose project, local mongodb service, development backend, database geo_tree.'
     Write-Host 'The provisioning command will back up and list users before requesting deletion confirmation.'
     $scriptPath = Join-Path $repoRoot 'backend/scripts/provision_local_test_accounts.py'
-    & $dockerCommand.Source cp $scriptPath "$($backend.Id):/tmp/provision_local_test_accounts.py"
+    & $dockerCommand.Source cp $scriptPath "$($backend.Id):/app/scripts/provision_local_test_accounts.py"
     if ($LASTEXITCODE -ne 0) { throw 'Could not copy the provisioning utility into the verified local backend container.' }
-    & $dockerCommand.Source compose exec --interactive --env VANE_LOCAL_DOCKER_VERIFIED=geo-tree backend python /tmp/provision_local_test_accounts.py
+    & $dockerCommand.Source compose exec --interactive --tty --env VANE_LOCAL_DOCKER_VERIFIED=geo-tree backend python -m scripts.provision_local_test_accounts
     if ($LASTEXITCODE -ne 0) { throw "Provisioning stopped or failed (exit $LASTEXITCODE)." }
 }
 finally {

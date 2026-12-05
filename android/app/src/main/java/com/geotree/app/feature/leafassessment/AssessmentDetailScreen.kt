@@ -167,16 +167,16 @@ private fun OutcomeCard(record: LeafAssessmentEntity) {
                 AssessmentStatus.PENDING, AssessmentStatus.PROCESSING -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.size(12.dp))
-                    Text("Analyzing with DINOv2 on this phone…", style = MaterialTheme.typography.bodyLarge)
+                        Text("Running leaf assessment on this phone…", style = MaterialTheme.typography.bodyLarge)
                 }
                 AssessmentStatus.COMPLETED -> {
                     Text(record.className ?: "Unknown", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("result_condition"))
-                    record.confidence?.let { Text("${confidenceText(it)} confidence", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("result_confidence")) }
+                    record.confidence?.let { Text("Model confidence score: ${confidenceText(it)}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("result_confidence")) }
                 }
                 AssessmentStatus.UNCERTAIN -> {
                     Text("Uncertain", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("result_condition"))
                     Text(
-                        "Confidence below threshold · closest: ${record.className ?: "Unknown"}" + (record.confidence?.let { " (${confidenceText(it)})" } ?: ""),
+                        "Closest indication: ${record.className ?: "Unknown"}" + (record.confidence?.let { " · model score ${confidenceText(it)}" } ?: ""),
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.testTag("result_confidence"),
                     )
@@ -184,15 +184,12 @@ private fun OutcomeCard(record: LeafAssessmentEntity) {
                 }
                 AssessmentStatus.FAILED -> {
                     Text("Assessment unavailable", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.testTag("result_condition"))
-                    Text(record.errorMessage ?: "No result was produced.", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("result_error"))
-                    if (record.imageLocalPath != null) {
-                        Text("This attempt and its photo are kept in the tree's history.", style = MaterialTheme.typography.bodySmall)
-                    }
+                    Text(failureMessage(record), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("result_error"))
                 }
             }
             if (record.status.hasResult) {
                 Text(
-                    "Result from the classifier trained on the GEO Tree tamarind dataset. Confirm important findings in the field.",
+                    "This is an AI-assisted indication, not a diagnosis. The confidence score is not a verified probability; review important findings in the field.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -206,20 +203,10 @@ private fun DetailsCard(record: LeafAssessmentEntity, treeCode: String?) {
     OutlinedCard(Modifier.fillMaxWidth().testTag("assessment_details")) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             DetailRow("Tree", treeCode ?: "Unknown tree")
-            DetailRow("Model", modelText(record), tag = "result_model")
             DetailRow("Scanned", Formatters.dateTime(record.createdAt))
             record.completedAt?.let { DetailRow(if (record.status == AssessmentStatus.FAILED) "Ended" else "Completed", Formatters.dateTime(it)) }
             DetailRow("Status", statusLabel(record.status).first)
             DetailRow("Sync", syncLabel(record), tag = "result_sync")
-            record.lastSyncError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            record.errorCode?.let { DetailRow("Error code", it) }
-            HorizontalDivider()
-            Text(
-                "Assessment ID ${record.id}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag("assessment_id"),
-            )
         }
     }
 }

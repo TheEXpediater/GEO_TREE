@@ -2,6 +2,7 @@ package com.geotree.app.core.database
 
 import androidx.room.Dao
 import androidx.room.Entity
+import androidx.room.Embedded
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -67,8 +68,22 @@ data class LeafAssessmentEntity(
     val lastSyncError: String?,
 )
 
+/** An assessment joined to its current local Tree Code for the global history screen. */
+data class AssessmentWithTreeCode(
+    @Embedded val assessment: LeafAssessmentEntity,
+    val treeCode: String,
+)
+
 @Dao
 interface LeafAssessmentDao {
+    /** All locally available scans, newest first, with the local Tree Code. */
+    @Query(
+        "SELECT leaf_assessments.*, trees.treeCode AS treeCode " +
+            "FROM leaf_assessments INNER JOIN trees ON trees.id = leaf_assessments.treeId " +
+            "ORDER BY leaf_assessments.createdAt DESC, leaf_assessments.id DESC",
+    )
+    fun observeAllWithTreeCode(): Flow<List<AssessmentWithTreeCode>>
+
     /** The full history of a tree, newest scan first. */
     @Query("SELECT * FROM leaf_assessments WHERE treeId = :treeId ORDER BY createdAt DESC, id DESC")
     fun observeAssessmentsForTree(treeId: String): Flow<List<LeafAssessmentEntity>>

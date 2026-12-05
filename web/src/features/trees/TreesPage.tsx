@@ -78,7 +78,7 @@ export function TreesPage() {
           </Button>
         }
       />
-      <Card>
+      <Card data-tour="tree-records">
         <div className="flex flex-col gap-3 border-b border-line p-4 lg:flex-row lg:items-center">
           <SearchInput className="lg:w-72" label="Search by Tree Code" placeholder="Search Tree Code…" value={search} onChange={setSearch} />
           <Segmented

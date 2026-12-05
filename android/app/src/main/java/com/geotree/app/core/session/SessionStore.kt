@@ -13,12 +13,19 @@ import kotlinx.coroutines.flow.map
  * [role] is the server-assigned role ("ADMIN" for the development admin). It is null for a
  * session stored before roles existed until the profile is refreshed from /auth/me.
  */
-data class Session(val accessToken: String, val email: String, val expiresAtMillis: Long, val role: String? = null) {
-    /** The account role for display (Settings → Account); the server enforces every permission. */
+data class Session(
+    val accessToken: String,
+    val email: String,
+    val expiresAtMillis: Long,
+    val role: String? = null,
+    val displayName: String? = null,
+) {
+    /** The account role for display (Settings); the server enforces every permission. */
     val roleLabel: String?
         get() = when (role) {
             null, "" -> null
-            ROLE_FIELD_TESTER -> "Field Tester"
+            // The mobile UI shows the plain account label; the stored/API role is unchanged.
+            ROLE_FIELD_TESTER -> "User"
             ROLE_ADMIN -> "Admin"
             ROLE_SUPER_ADMIN -> "Super Admin"
             else -> role
@@ -74,15 +81,17 @@ class SessionStore(private val dataStore: DataStore<Preferences>) {
             it[EMAIL] = session.email
             it[EXPIRES_AT] = session.expiresAtMillis
             if (session.role != null) it[ROLE] = session.role else it.remove(ROLE)
+            if (!session.displayName.isNullOrBlank()) it[NAME] = session.displayName else it.remove(NAME)
         }
         cachedToken = session.accessToken
     }
 
-    /** Updates the role of the stored session, only if it still belongs to [accessToken]. */
-    suspend fun updateRole(accessToken: String, role: String?) {
+    /** Updates the profile of the stored session, only if it still belongs to [accessToken]. */
+    suspend fun updateProfile(accessToken: String, role: String?, displayName: String?) {
         dataStore.edit {
             if (it[TOKEN] != accessToken) return@edit
             if (role != null) it[ROLE] = role else it.remove(ROLE)
+            if (!displayName.isNullOrBlank()) it[NAME] = displayName
         }
     }
 
@@ -98,7 +107,7 @@ class SessionStore(private val dataStore: DataStore<Preferences>) {
 
     private fun Preferences.toSession(): Session? {
         val token = this[TOKEN] ?: return null
-        return Session(token, this[EMAIL].orEmpty(), this[EXPIRES_AT] ?: 0L, this[ROLE])
+        return Session(token, this[EMAIL].orEmpty(), this[EXPIRES_AT] ?: 0L, this[ROLE], this[NAME])
     }
 
     private companion object {
@@ -106,5 +115,6 @@ class SessionStore(private val dataStore: DataStore<Preferences>) {
         val EMAIL = stringPreferencesKey("session_email")
         val EXPIRES_AT = longPreferencesKey("session_expires_at")
         val ROLE = stringPreferencesKey("session_role")
+        val NAME = stringPreferencesKey("session_display_name")
     }
 }

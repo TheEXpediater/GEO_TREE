@@ -1,9 +1,9 @@
-"""Mobile Settings for the web administration: the Android release served by /download and its
-history, the stable download link/QR code, and the AI model and dataset profiles.
+"""Mobile Settings (APK management) for the web administration: the Android release served by
+/download and its history, the stable download link/QR code, and the AI model and dataset
+profiles.
 
-Reading is for Admins and Super Admins. Registering a release (which changes what the history
-calls "current") is Super Admin only. Dataset archives are uploaded by administrators for
-validation/staging; nothing here activates a dataset or starts training.
+Every route is Super Admin only, including reads and direct API calls: APK management is a
+privileged area. Normal Admins keep the rest of the dashboard and classifier workflow.
 """
 
 from __future__ import annotations
@@ -18,13 +18,14 @@ from pydantic import BaseModel, Field
 from pymongo.database import Database
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import get_db, get_settings, require_admin, require_super_admin
+from app.auth.dependencies import get_db, get_settings, require_super_admin
 from app.config import Settings
 from app.errors import ApiError
 from app.routes.pagination import PageParams, page_params
 from app.services import dataset_archive, mobile_profile, mobile_release
 
-router = APIRouter(prefix="/api/v1/admin/mobile", tags=["admin: mobile settings"])
+router = APIRouter(prefix="/api/v1/admin/mobile", tags=["admin: mobile settings"],
+                   dependencies=[Depends(require_super_admin)])
 
 
 class ReleaseRegister(BaseModel):
@@ -44,7 +45,7 @@ def qr_png_data_uri(url: str) -> str:
 
 @router.get("/overview")
 async def overview(db: Database = Depends(get_db), settings: Settings = Depends(get_settings),
-                   _: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+                   _: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     # Hashing a newly replaced APK takes seconds: keep it off the event loop.
     result = await run_in_threadpool(mobile_release.overview, db, settings)
     url = settings.download_public_url
@@ -54,7 +55,7 @@ async def overview(db: Database = Depends(get_db), settings: Settings = Depends(
 
 @router.get("/releases")
 def releases(paging: PageParams = Depends(page_params), db: Database = Depends(get_db),
-             _: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+             _: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     items, total = mobile_release.history(db, paging.skip, paging.page_size)
     return paging.response(items, total)
 
@@ -67,27 +68,27 @@ async def register_release(body: ReleaseRegister, db: Database = Depends(get_db)
 
 @router.get("/model")
 async def model(request: Request, db: Database = Depends(get_db), settings: Settings = Depends(get_settings),
-                _: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+                _: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     ai_runtime = getattr(request.app.state, "ai", None) is not None
     return await run_in_threadpool(mobile_profile.model_profile, db, settings, ai_runtime)
 
 
 @router.get("/dataset")
 def dataset(db: Database = Depends(get_db), settings: Settings = Depends(get_settings),
-            _: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+            _: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     return mobile_profile.dataset_profile(db, settings)
 
 
 @router.get("/dataset/archives")
 def archives(paging: PageParams = Depends(page_params), db: Database = Depends(get_db),
-             _: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+             _: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     items, total = dataset_archive.page(db, paging.skip, paging.page_size)
     return paging.response(items, total)
 
 
 @router.post("/dataset/archives", status_code=202)
 async def upload_archive(request: Request, file: UploadFile = File(...), db: Database = Depends(get_db),
-                         settings: Settings = Depends(get_settings), user: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+                         settings: Settings = Depends(get_settings), user: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     dataset_archive.archive_root(settings.dataset_archive_dir)  # 503 before reading anything when disabled
     declared = int(request.headers.get("content-length") or 0)
     if declared > settings.dataset_archive_max_bytes + 1024 * 1024:
@@ -98,13 +99,13 @@ async def upload_archive(request: Request, file: UploadFile = File(...), db: Dat
 
 
 @router.get("/dataset/archives/{archive_id}")
-def archive(archive_id: str, db: Database = Depends(get_db), _: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+def archive(archive_id: str, db: Database = Depends(get_db), _: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     return dataset_archive.view(dataset_archive.get(db, archive_id))
 
 
 @router.get("/dataset/archives/{archive_id}/manifest.csv")
 def archive_manifest(archive_id: str, db: Database = Depends(get_db), settings: Settings = Depends(get_settings),
-                     _: dict[str, Any] = Depends(require_admin)) -> FileResponse:
+                     _: dict[str, Any] = Depends(require_super_admin)) -> FileResponse:
     dataset_archive.get(db, archive_id)
     return FileResponse(dataset_archive.manifest_path(settings.dataset_archive_dir, archive_id), media_type="text/csv",
                         filename=f"dataset-archive-{archive_id[:8]}-manifest.csv")
@@ -112,5 +113,5 @@ def archive_manifest(archive_id: str, db: Database = Depends(get_db), settings: 
 
 @router.delete("/dataset/archives/{archive_id}")
 def discard_archive(archive_id: str, db: Database = Depends(get_db), settings: Settings = Depends(get_settings),
-                    user: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+                    user: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     return dataset_archive.view(dataset_archive.discard(db, settings.dataset_archive_dir, archive_id, user))

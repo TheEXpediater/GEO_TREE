@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBF9F0"/><stop offset="1" stop-color="#EAF0E4"/></linearGradient>
+ <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F2F5EC"/></linearGradient>
+ <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#1F3D2B" flood-opacity=".12"/></filter>
+</defs>
+<rect width="800" height="600" fill="url(#bg)"/>
+<circle cx="680" cy="100" r="92" fill="#DDE9D6" opacity=".72"/>
+<circle cx="100" cy="490" r="125" fill="#E7EEDC" opacity=".75"/>
+<ellipse cx="405" cy="520" rx="280" ry="38" fill="#D7E1CF" opacity=".7"/>
+
+<g filter="url(#shadow)"><rect x="118" y="112" width="564" height="348" rx="28" fill="url(#panel)" stroke="#D4DECF" stroke-width="3"/></g>
+<rect x="164" y="158" width="194" height="210" rx="22" fill="#E7EFDF"/><rect x="389" y="158" width="246" height="94" rx="18" fill="#F4EADD"/><rect x="389" y="273" width="246" height="95" rx="18" fill="#EAF0E5"/>
+<rect x="216" y="210" width="90" height="90" rx="18" fill="#1F3D2B"/><path d="M260 284 C211 250 225 218 260 209 C296 228 300 258 260 284Z" fill="#97B86D"/><path d="M260 280 L260 218" stroke="#E9F0E3" stroke-width="5"/>
+<g stroke="#6C8B51" stroke-width="5" stroke-linecap="round"><path d="M195 197 H175 M195 225 H175 M195 253 H175 M195 281 H175 M195 309 H175 M195 337 H175 M327 197 H347 M327 225 H347 M327 253 H347 M327 281 H347 M327 309 H347 M327 337 H347"/><path d="M211 176 V158 M239 176 V158 M267 176 V158 M295 176 V158 M211 350 V368 M239 350 V368 M267 350 V368 M295 350 V368"/></g>
+<path d="M415 225 L450 205 L485 214 L520 180 L558 195 L605 172" fill="none" stroke="#4F6B2F" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><g fill="#C9A35B"><circle cx="450" cy="205" r="7"/><circle cx="520" cy="180" r="7"/><circle cx="605" cy="172" r="7"/></g>
+<g fill="#6E8C49"><rect x="420" y="325" width="22" height="25" rx="5"/><rect x="455" y="307" width="22" height="43" rx="5"/><rect x="490" y="291" width="22" height="59" rx="5"/><rect x="525" y="278" width="22" height="72" rx="5"/><rect x="560" y="302" width="22" height="48" rx="5"/></g>
+<g fill="#AAB99F"><rect x="420" y="235" width="160" height="7" rx="3"/><rect x="420" y="347" width="170" height="7" rx="3"/></g>
+</svg>

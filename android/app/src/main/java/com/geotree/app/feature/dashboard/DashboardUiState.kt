@@ -8,9 +8,12 @@ import com.geotree.app.core.network.BackendReachability
 import com.geotree.app.core.network.BackendStatus
 import com.geotree.app.data.repository.SyncCounts
 import com.geotree.app.core.session.SessionState
+import com.geotree.app.core.sync.SyncActivity
+import com.geotree.app.core.sync.SyncOutcome
 import com.geotree.app.feature.locator.SyncIndicator
 import com.geotree.app.feature.locator.map.CoverageBounds
 import com.geotree.app.feature.locator.map.OfflineMapState
+import com.geotree.app.feature.locator.syncIndicator
 import java.util.Locale
 import kotlin.math.cos
 
@@ -19,6 +22,7 @@ enum class GpsAvailability { PERMISSION_REQUIRED, LOCATION_OFF, AVAILABLE }
 /** Everything the Dashboard shows. Tree numbers come from Room only. */
 data class DashboardUiState(
     val counts: SyncCounts = SyncCounts(),
+    val unsyncedAssessments: Int = 0,
     val recentTrees: List<TreeEntity> = emptyList(),
     val gps: GpsAvailability = GpsAvailability.AVAILABLE,
     val lastFix: GpsFix? = null,
@@ -33,7 +37,32 @@ data class DashboardUiState(
     val authRequired: Boolean = false,
 ) {
     /** PENDING and FAILED records are both retried by the next sync. */
-    val waitingToSync: Int get() = counts.pending + counts.failed
+    val waitingToSync: Int get() = counts.pending + counts.failed + unsyncedAssessments
+}
+
+/** Includes assessment scans as well as tree records, so Home never reports a false synced state. */
+fun dashboardSyncIndicator(
+    counts: SyncCounts,
+    unsyncedAssessments: Int,
+    activity: SyncActivity,
+    authRequired: Boolean,
+): SyncIndicator {
+    if (activity.running || counts.syncing > 0) return SyncIndicator("Syncing…", PillTone.Neutral)
+    if (authRequired) return SyncIndicator("Sign in to sync", PillTone.Warning)
+
+    val waitingRecords = counts.pending + counts.failed
+    val totalWaiting = waitingRecords + unsyncedAssessments
+    if (totalWaiting == 0) return syncIndicator(counts, activity)
+    if (activity.lastOutcome is SyncOutcome.BackendUnavailable) {
+        return SyncIndicator("Offline · $totalWaiting pending", PillTone.Warning)
+    }
+
+    val label = if (waitingRecords == 0) {
+        if (unsyncedAssessments == 1) "1 scan waiting" else "$unsyncedAssessments scans waiting"
+    } else {
+        if (totalWaiting == 1) "1 record waiting" else "$totalWaiting records waiting"
+    }
+    return SyncIndicator(label, if (counts.failed > 0) PillTone.Error else PillTone.Amber)
 }
 
 const val RECENT_TREE_LIMIT = 5

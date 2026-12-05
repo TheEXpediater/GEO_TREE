@@ -103,6 +103,35 @@ tools/distribution/release/
 web/node_modules/
 backend/web_dist/
 
+# Root-level APK distribution files (kept locally for delivery/rollback; never commit)
+/VANE*.apk
+/VANE*.apk.sha256
+/vane_v*.apk
+/vane_v*.apk.sha256
+
+# Old mobile build ZIP archives and their APKs (preserved in C:\CAPSTONE_PROJECT_ARCHIVE, not in Git)
+/artifacts/archive/previous-mobile-builds/*.zip
+/artifacts/archive/previous-mobile-builds/*.apk
+
+# Supplied design/reference kits: assets are implemented under android/app/src/main/res/drawable-nodpi
+# and the packages were archived to C:\CAPSTONE_PROJECT_ARCHIVE\root-cleanup-20261205 on 2026-12-05
+/VANE_HOME_REDESIGN_ASSETS/
+/VANE_HOME_REDESIGN_REFERENCES/
+/VANE_LEAF_CONDITIONS_PREMIUM_KIT/
+/VANE_SETTINGS_TUTORIAL_REDESIGN_KIT/
+/VANE_TUTORIAL_REFERENCE_KIT/
+/VANE_*.zip
+/VANE_HOME_REDESIGN_IMPLEMENTATION.md
+/CODEX_VANE_HOME_PREMIUM_ART_DIRECTION_PROMPT.md
+
+# Temporary emulator/validation screenshots and exports at the reports/ root
+/reports/*.png
+/reports/*.jpg
+/artifacts/validation/*.tmp
+
+# Generated TypeScript build cache
+*.tsbuildinfo
+
 # Isolated DINOv3 ViT-S+/16 experiment outputs (keep code, manifests, tests, and reports visible)
 /experiments/dinov3-splus/weights/*.pth
 /experiments/dinov3-splus/weights/*.onnx

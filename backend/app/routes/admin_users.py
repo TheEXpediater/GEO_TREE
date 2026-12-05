@@ -3,7 +3,7 @@
 Permission matrix (enforced here, whatever the client shows):
 
 * SUPER_ADMIN: create/edit/suspend/reset any account and assign any role.
-* ADMIN: view all accounts; create/edit/suspend/reset Field Tester accounts only.
+* ADMIN: no access to account management (403 SUPER_ADMIN_REQUIRED), including direct API calls.
 * Nobody can change their own role or suspend themselves, and the last active Super Admin can
   never be demoted or suspended, so the system cannot be locked out.
 
@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, Query
 from pymongo.database import Database
 
 from app.auth import roles
-from app.auth.dependencies import get_db, require_admin
+from app.auth.dependencies import get_db, require_super_admin
 from app.auth.security import hash_password
 from app.errors import ApiError
 from app.repositories import user_repository
@@ -70,14 +70,14 @@ def list_users(
     status: str | None = Query(default=None, pattern="^(active|suspended)$"),
     paging: PageParams = Depends(page_params),
     db: Database = Depends(get_db),
-    actor: dict[str, Any] = Depends(require_admin),
+    actor: dict[str, Any] = Depends(require_super_admin),
 ) -> dict[str, Any]:
     documents, total = user_repository.page(db, q, role, status, paging.skip, paging.page_size)
     return paging.response([_view(u, actor) for u in documents], total)
 
 
 @router.post("", status_code=201)
-def create_user(body: UserCreate, db: Database = Depends(get_db), actor: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+def create_user(body: UserCreate, db: Database = Depends(get_db), actor: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     _require_manageable(actor, body.role)
     now = datetime.now(timezone.utc)
     created = user_repository.insert(db, {
@@ -97,7 +97,7 @@ def create_user(body: UserCreate, db: Database = Depends(get_db), actor: dict[st
 
 
 @router.patch("/{user_id}")
-def update_user(user_id: str, body: UserUpdate, db: Database = Depends(get_db), actor: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+def update_user(user_id: str, body: UserUpdate, db: Database = Depends(get_db), actor: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     target = _target(db, user_id)
     current_role = roles.effective_role(target)
     is_self = target["_id"] == actor["_id"]
@@ -136,7 +136,7 @@ def update_user(user_id: str, body: UserUpdate, db: Database = Depends(get_db), 
 
 
 @router.post("/{user_id}/password")
-def reset_password(user_id: str, body: PasswordReset, db: Database = Depends(get_db), actor: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
+def reset_password(user_id: str, body: PasswordReset, db: Database = Depends(get_db), actor: dict[str, Any] = Depends(require_super_admin)) -> dict[str, Any]:
     target = _target(db, user_id)
     if target["_id"] != actor["_id"]:
         _require_manageable(actor, roles.effective_role(target))

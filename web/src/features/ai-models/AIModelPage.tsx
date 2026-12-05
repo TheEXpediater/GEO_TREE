@@ -1,6 +1,8 @@
 import { Cpu } from "lucide-react";
 import { useState } from "react";
 
+import { isSuperAdminRole, useAuth } from "@/auth/AuthContext";
+import { AccessRestricted } from "@/components/AccessRestricted";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/Display";
 import { Field, Input } from "@/components/ui/Form";
@@ -15,6 +17,8 @@ type Tab = "classifier" | "models";
 type Action = "add" | "rebuild";
 
 export function AIModelPage() {
+  const { user } = useAuth();
+  const isSuperAdmin = isSuperAdminRole(user?.role);
   const [state, update] = useUrlState({ tab: "classifier" });
   const tab: Tab = state.tab === "models" ? "models" : "classifier";
   const [pending, setPending] = useState<Action | null>(null);
@@ -39,6 +43,17 @@ export function AIModelPage() {
     setPending(null);
   }
 
+  // Model retraining is Super Admin only. A normal Admin keeps classifier management but cannot
+  // view training history or trigger a rebuild, via the UI or a direct URL.
+  if (tab === "models" && !isSuperAdmin) {
+    return (
+      <div className="space-y-6">
+        <PageHeader eyebrow="Leaf classifier" title="AI Model" description="Manage classifier labels and training images." />
+        <AccessRestricted feature="Model Retraining" />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -50,7 +65,7 @@ export function AIModelPage() {
             label="AI Model settings"
             items={[
               { label: "Add Classifier", onSelect: () => openAction("add") },
-              { label: "Train / Rebuild Model", onSelect: () => openAction("rebuild") },
+              ...(isSuperAdmin ? [{ label: "Train / Rebuild Model", onSelect: () => openAction("rebuild") }] : []),
             ]}
           />
         }
@@ -59,9 +74,9 @@ export function AIModelPage() {
         label="AI Model sections"
         value={tab}
         onChange={(next) => update({ tab: next })}
-        items={[{ id: "classifier", label: "Classifier", icon: Cpu }, { id: "models", label: "Models & Training" }]}
+        items={[{ id: "classifier", label: "Classifier", icon: Cpu }, ...(isSuperAdmin ? [{ id: "models" as const, label: "Models & Training" }] : [])]}
       />
-      <div role="tabpanel" aria-label={tab === "classifier" ? "Classifier" : "Models & Training"}>
+      <div role="tabpanel" aria-label={tab === "classifier" ? "Classifier" : "Models & Training"} data-tour={tab === "classifier" ? "classifiers" : "models"}>
         <div hidden={tab !== "classifier"}><ClassifiersPage embedded requestAdd={addRequest} /></div>
         <div hidden={tab !== "models"}><ModelsPage embedded rebuildTrigger={rebuildTrigger} /></div>
       </div>

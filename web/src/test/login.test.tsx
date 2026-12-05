@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { writeSession } from "@/api/client";
+import { readSession, writeSession } from "@/api/client";
 import { AuthProvider } from "@/auth/AuthContext";
 import { LoginPage } from "@/features/auth/LoginPage";
 
@@ -58,5 +58,19 @@ describe("VANE Admin login", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect(await screen.findByText("Email or password is incorrect.")).toBeInTheDocument();
     expect(screen.queryByText("Preparing your dashboard...")).not.toBeInTheDocument();
+  });
+
+  it("rejects a Field Tester in web sign-in without saving a web session", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({
+      access_token: "field-token", token_type: "bearer", expires_at: new Date(Date.now() + 60_000).toISOString(),
+      user: { email: "user@gmail.com", display_name: "Field Tester", role: "FIELD_TESTER" },
+    }), { status: 200, headers: { "Content-Type": "application/json" } }));
+    renderLogin();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "user@gmail.com" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "local-test-password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText(/This account is for the GEO Tree Android field app/)).toBeInTheDocument();
+    expect(screen.queryByText("Preparing your dashboard...")).not.toBeInTheDocument();
+    expect(readSession()).toBeNull();
   });
 });

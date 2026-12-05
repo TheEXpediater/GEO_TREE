@@ -83,7 +83,7 @@ export function AssessmentsPage() {
           </Button>
         }
       />
-      <Card>
+      <Card data-tour="assessments">
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.4fr)_repeat(4,minmax(0,1fr))_auto]">
           {state.tree ? (
             <div className="flex h-10 items-center justify-between gap-2 rounded-lg border border-moss/40 bg-moss-soft px-3 text-sm">

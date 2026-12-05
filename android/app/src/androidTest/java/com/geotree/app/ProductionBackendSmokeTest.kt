@@ -68,7 +68,9 @@ class ProductionBackendSmokeTest {
             .put("authenticatedReadStatus", authenticatedReadStatus)
             .put("unauthenticatedReadStatus", unauthenticatedStatus)
             .toString()
-        File(context.filesDir, "parity/backend_smoke.json").writeText(report)
+        val reportFile = File(context.filesDir, "parity/backend_smoke.json")
+        reportFile.parentFile?.mkdirs()
+        reportFile.writeText(report)
         Log.i("V19BackendSmoke", report)
         }
     }

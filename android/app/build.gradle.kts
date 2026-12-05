@@ -17,7 +17,25 @@ plugins {
 // for development.
 val baseUrlOverride = findProperty("geotree.baseUrl") as String?
 val releaseBaseUrl = baseUrlOverride ?: "https://geo-tree.onrender.com"
-val debugBaseUrl = baseUrlOverride ?: "http://10.0.2.2:8000"
+val localDeveloperProperties = Properties().apply {
+    rootProject.file("local.properties").takeIf(File::isFile)?.inputStream()?.use(::load)
+}
+val debugBaseUrl = baseUrlOverride
+    ?: localDeveloperProperties.getProperty("vane.apiBaseUrl")
+    ?: "http://10.0.2.2:8000"
+// Local one-tap sign-in is opt-in and read only for debug. These values become constants in a
+// private debug APK, so keep them in ignored local.properties and leave them blank by default.
+val devLoginPrefill = localDeveloperProperties.getProperty("vane.devLoginPrefill")?.toBooleanStrictOrNull() == true
+val devLoginEmail = localDeveloperProperties.getProperty("vane.devLoginEmail").orEmpty()
+val devLoginPassword = localDeveloperProperties.getProperty("vane.devLoginPassword").orEmpty()
+fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n")}\""
+// Optional isolated package ID for emulator preview builds. The normal debug/release identity is
+// unchanged; this lets UI validation run alongside a newer field APK without replacing its data.
+val debugApplicationIdSuffixOverride = findProperty("geotree.debugApplicationIdSuffix") as String?
+// Allow a package update over an installed field build without changing the checked-in baseline.
+val versionCodeOverride = (findProperty("geotree.versionCode") as String?)?.toIntOrNull()
+    ?: if (findProperty("geotree.versionCode") != null) throw GradleException("geotree.versionCode must be an integer") else null
+val versionNameOverride = findProperty("geotree.versionName") as String?
 
 /** Hosts that no longer serve GEO Tree (the former Hostinger VPS expired on 2026-10-19). */
 val retiredHosts = setOf("geotree.museuma7k9x3.tech", "geotree.museuma7k9x.tech")
@@ -31,13 +49,6 @@ fun isLocalServer(url: String): Boolean {
     val (a, b) = octets
     return a == 127 || a == 10 || (a == 172 && b in 16..31) || (a == 192 && b == 168)
 }
-
-// Debug-only login prefill. Values end up readable inside the debug APK: a testing convenience,
-// NOT secret storage. The development password (admin123) is prefilled only for local servers;
-// a hosted build starts with an empty password unless -Pgeotree.prefillPassword is supplied.
-val prefillEmail = (findProperty("geotree.prefillEmail") as String?) ?: "admin@gmail.com"
-val prefillPassword = (findProperty("geotree.prefillPassword") as String?)
-    ?: if (isLocalServer(debugBaseUrl)) "admin123" else ""
 
 // Distribution signing. The keystore and its passwords live OUTSIDE the repository in a properties
 // file (storeFile, storePassword, keyAlias, keyPassword) passed as
@@ -58,8 +69,8 @@ android {
         applicationId = "com.geotree.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.8.5"
+        versionCode = versionCodeOverride ?: 16
+        versionName = versionNameOverride ?: "0.8.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -76,11 +87,15 @@ android {
 
     buildTypes {
         debug {
+            debugApplicationIdSuffixOverride?.takeIf(String::isNotBlank)?.let { suffix ->
+                if (!suffix.startsWith(".")) throw GradleException("geotree.debugApplicationIdSuffix must start with a dot")
+                applicationIdSuffix = suffix
+            }
             buildConfigField("String", "DEFAULT_BASE_URL", "\"$debugBaseUrl\"")
             buildConfigField("String", "DEV_SERVER_HINT", "\"Emulator: http://10.0.2.2:8000\\nPhone on Wi-Fi: http://<laptop-LAN-IP>:8000\"")
-            // Development/test credentials: present in debug builds only (release stays empty).
-            buildConfigField("String", "DEV_EMAIL", "\"$prefillEmail\"")
-            buildConfigField("String", "DEV_PASSWORD", "\"$prefillPassword\"")
+            buildConfigField("boolean", "DEV_LOGIN_PREFILL_ENABLED", devLoginPrefill.toString())
+            buildConfigField("String", "DEV_LOGIN_EMAIL", buildConfigString(devLoginEmail))
+            buildConfigField("String", "DEV_LOGIN_PASSWORD", buildConfigString(devLoginPassword))
         }
         release {
             isMinifyEnabled = false
@@ -88,8 +103,9 @@ android {
             signingConfigs.findByName("distribution")?.let { signingConfig = it }
             buildConfigField("String", "DEFAULT_BASE_URL", "\"$releaseBaseUrl\"")
             buildConfigField("String", "DEV_SERVER_HINT", "\"\"")
-            buildConfigField("String", "DEV_EMAIL", "\"\"")
-            buildConfigField("String", "DEV_PASSWORD", "\"\"")
+            buildConfigField("boolean", "DEV_LOGIN_PREFILL_ENABLED", "false")
+            buildConfigField("String", "DEV_LOGIN_EMAIL", "\"\"")
+            buildConfigField("String", "DEV_LOGIN_PASSWORD", "\"\"")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
