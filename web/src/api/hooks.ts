@@ -8,6 +8,9 @@ import type {
   ClassImages,
   ClassifierClass,
   ClassifierList,
+  ConditionKey,
+  ConditionStyle,
+  ConditionStylesResponse,
   Dashboard,
   DatasetArchive,
   DatasetProfile,
@@ -139,6 +142,22 @@ export function useDeleteTag() {
       client.invalidateQueries({ queryKey: ["tags"] });
       client.invalidateQueries({ queryKey: ["trees"] });
       client.invalidateQueries({ queryKey: ["tree"] });
+    },
+  });
+}
+
+// Leaf-condition map colours (Module 3.4.9) -------------------------------------------------------
+export function useConditionStyles() {
+  return useQuery({ queryKey: ["condition-styles"], queryFn: ({ signal }) => request<ConditionStylesResponse>("/api/v1/condition-styles", { signal }) });
+}
+
+export function useSaveConditionStyle() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ classKey, colorKey }: { classKey: ConditionKey; colorKey: string }) =>
+      request<ConditionStyle>(`${ADMIN}/condition-styles/${classKey}`, { method: "PATCH", json: { colorKey } }),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: ["condition-styles"] });
     },
   });
 }
@@ -401,16 +420,6 @@ export interface LocalRelease {
   createdAt: string;
 }
 
-export interface LocalApkBuild {
-  id: string;
-  modelVersion: number;
-  status: "QUEUED" | "RUNNING" | "COMPLETE" | "FAILED" | string;
-  createdAt: string;
-  cacheKey?: string;
-  error?: string | null;
-  result?: { apkPath?: string; apkVersion?: string; fileSize?: number; verifiedSha256?: string; modelVersion?: number; versionCode?: number };
-}
-
 export function useLocalModelVersions() {
   return useQuery({ queryKey: ["local-model-versions"], queryFn: ({ signal }) => request<{ items: LocalModelVersion[]; bundledAndroidModel?: { version?: number } }>("/api/v1/local-model-console/models", { signal }), retry: false });
 }
@@ -419,33 +428,122 @@ export function useLocalReleases() {
   return useQuery({ queryKey: ["local-releases"], queryFn: ({ signal }) => request<{ items: LocalRelease[] }>("/api/v1/local-model-console/releases", { signal }), retry: false });
 }
 
-export function useLocalApkBuilds() {
+// Backup & Restore (Module 3.4.12) ---------------------------------------------------------------
+const BACKUPS = `${ADMIN}/backups`;
+
+export interface BackupRecord {
+  id: string;
+  name: string;
+  createdAt: string;
+  size: number;
+  sha256: string | null;
+  database: string | null;
+  components: string[];
+  counts: Record<string, number>;
+  status: "SUCCESS" | "FAILED" | "VALIDATION_REQUIRED";
+  kind: "MANUAL" | "SAFETY";
+  createdBy: string | null;
+  error: string | null;
+  lastRestoredAt: string | null;
+}
+
+export interface BackupOverview {
+  serviceAvailable: boolean;
+  toolsAvailable: boolean;
+  storageConfigured: boolean;
+  storageLocation: string | null;
+  total: number;
+  lastSuccessful: BackupRecord | null;
+}
+
+export interface BackupValidation {
+  valid: boolean;
+  formatVersion: number;
+  backupId: string;
+  name: string;
+  createdAt: string;
+  database: string;
+  components: string[];
+  counts: Record<string, number>;
+  bytes: number;
+  sha256: string;
+}
+
+export interface RestoreResult {
+  restored: boolean;
+  backupId: string;
+  name: string;
+  safetyBackup: { id: string; name: string };
+  verification: { collections: number; imagePathsChecked: number; imagePathsMissing: number; aiRuntimeFiles: number };
+}
+
+function invalidateBackups(client: ReturnType<typeof useQueryClient>) {
+  for (const key of ["backups", "backup-overview", "activity"]) client.invalidateQueries({ queryKey: [key] });
+}
+
+export function useBackups(query: Query, enabled = true) {
   return useQuery({
-    queryKey: ["local-apk-builds"],
-    queryFn: ({ signal }) => request<{ items: LocalApkBuild[] }>("/api/v1/local-model-console/apk-builds", { signal }),
-    retry: false,
-    refetchInterval: (query) => query.state.data?.items.some((build) => build.status === "QUEUED" || build.status === "RUNNING") ? 2_000 : false,
+    queryKey: ["backups", query],
+    queryFn: ({ signal }) => request<Page<BackupRecord>>(BACKUPS, { query, signal }),
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 
-export function useLocalApkCache(version: number | null) {
-  return useQuery({
-    queryKey: ["local-apk-cache", version],
-    queryFn: ({ signal }) => request<{ status: "READY" | "MISS"; build: LocalApkBuild | null }>(`/api/v1/local-model-console/apk-builds/cache/${version}`, { signal }),
-    enabled: version !== null,
-    retry: false,
-  });
+export function useBackupOverview(enabled = true) {
+  return useQuery({ queryKey: ["backup-overview"], queryFn: ({ signal }) => request<BackupOverview>(`${BACKUPS}/overview`, { signal }), enabled });
 }
 
-export function usePrepareLocalApk() {
+export function useCreateBackup() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (input: { modelVersion: number; outputFormat: "APK" | "ZIP" }) => request<LocalApkBuild>("/api/v1/local-model-console/apk-builds", { method: "POST", json: input }),
-    onSuccess: () => {
-      client.invalidateQueries({ queryKey: ["local-apk-builds"] });
-      client.invalidateQueries({ queryKey: ["local-apk-cache"] });
-      client.invalidateQueries({ queryKey: ["local-releases"] });
+    mutationFn: () => request<BackupRecord>(BACKUPS, { method: "POST" }),
+    onSettled: () => invalidateBackups(client),
+  });
+}
+
+export function useValidateBackup() {
+  return useMutation({
+    mutationFn: (id: string) => request<BackupValidation>(`${BACKUPS}/${id}/validate`, { method: "POST" }),
+  });
+}
+
+export function useDeleteBackup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<{ id: string; status: string }>(`${BACKUPS}/${id}`, { method: "DELETE" }),
+    onSettled: () => invalidateBackups(client),
+  });
+}
+
+export function useValidateBackupUpload() {
+  return useMutation({
+    mutationFn: ({ file, onProgress }: { file: File; onProgress: (fraction: number) => void }) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      return uploadWithProgress<BackupValidation>(`${BACKUPS}/validate-upload`, form, onProgress);
     },
+  });
+}
+
+export function useRestoreBackup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => request<RestoreResult>(`${BACKUPS}/${id}/restore`, { method: "POST", json: { confirm: true } }),
+    onSettled: () => invalidateBackups(client),
+  });
+}
+
+export function useRestoreBackupUpload() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, onProgress }: { file: File; onProgress: (fraction: number) => void }) => {
+      const form = new FormData();
+      form.append("file", file, file.name);
+      form.append("confirm", "true");
+      return uploadWithProgress<RestoreResult>(`${BACKUPS}/restore-upload`, form, onProgress);
+    },
+    onSettled: () => invalidateBackups(client),
   });
 }
 

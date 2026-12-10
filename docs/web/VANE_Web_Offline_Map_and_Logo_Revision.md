@@ -24,7 +24,7 @@ Read the actual `metadata.json` and use its `file` value to locate the matching 
 
 Inspect the current implementation before editing:
 
-- `backend/app/routes/admin_map.py`
+- `backend/app/modules/interactive_map/routes.py`
 - `backend/app/main.py` and route registration
 - `web/src/features/map/TreeMapPage.tsx`
 - `web/src/features/map/MapParts.tsx`

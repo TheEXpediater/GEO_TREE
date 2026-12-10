@@ -1,6 +1,7 @@
 package com.geotree.app.core.database
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -8,11 +9,58 @@ import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * A map-ready tree: the record plus the newest assessment that actually produced a class.
+ *
+ * The assessment is derived by the query, never stored on the tree. Older PROCESSING or FAILED
+ * scans are skipped entirely, so they can never erase a valid classification, and
+ * [latestAssessmentAt] is the assessment date (completion time, falling back to creation time for
+ * imported history). All fields are null when the tree has no valid assessment yet.
+ */
+data class MapTreeRecord(
+    @Embedded val tree: TreeEntity,
+    val latestClassId: String?,
+    val latestClassName: String?,
+    val latestConfidence: Float?,
+    val latestStatus: AssessmentStatus?,
+    val latestAssessmentAt: Long?,
+)
+
+/**
+ * The map query, kept as one constant so [MapTreeQueryTest] can run the exact SQL on SQLite.
+ * Only COMPLETED/UNCERTAIN rows are candidates, and id breaks createdAt ties deterministically.
+ */
+const val MAP_TREE_QUERY = """
+    SELECT trees.*,
+        latest.classId AS latestClassId,
+        latest.className AS latestClassName,
+        latest.confidence AS latestConfidence,
+        latest.status AS latestStatus,
+        COALESCE(latest.completedAt, latest.createdAt) AS latestAssessmentAt
+    FROM trees
+    LEFT JOIN leaf_assessments AS latest ON latest.id = (
+        SELECT candidate.id FROM leaf_assessments AS candidate
+        WHERE candidate.treeId = trees.id AND candidate.status IN ('COMPLETED', 'UNCERTAIN')
+        ORDER BY candidate.createdAt DESC, candidate.id DESC
+        LIMIT 1
+    )
+    WHERE trees.archived = 0
+    ORDER BY trees.createdAt DESC
+"""
+
 @Dao
 interface TreeDao {
     /** Active trees only; trees archived on the web are hidden (still stored, still sync). */
     @Query("SELECT * FROM trees WHERE archived = 0 ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<TreeEntity>>
+
+    /**
+     * Active trees with their latest valid assessment, in one query (no flow per tree).
+     * COMPLETED and UNCERTAIN both carry a class; the newest of those wins, with id as the
+     * deterministic tie-breaker. A newer PROCESSING/FAILED row is ignored by the filter.
+     */
+    @Query(MAP_TREE_QUERY)
+    fun observeMapTrees(): Flow<List<MapTreeRecord>>
 
     @Query("SELECT * FROM trees WHERE id = :id")
     fun observeById(id: String): Flow<TreeEntity?>

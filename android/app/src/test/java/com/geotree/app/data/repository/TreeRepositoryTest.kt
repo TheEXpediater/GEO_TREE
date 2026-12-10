@@ -41,8 +41,27 @@ class TreeRepositoryTest {
         repository.createTree(draft())
         val result = repository.createTree(draft(code = " geo-tam-003 "))
 
-        assertEquals(CreateTreeResult.DuplicateTreeCode("GEO-TAM-003"), result)
+        // Same code and the same GPS pair: this exact record is already on the device.
+        assertEquals(CreateTreeResult.DuplicateTreeCode("GEO-TAM-003", sameLocation = true), result)
         assertEquals(1, dao.rows.value.size)
+    }
+
+    @Test
+    fun `existing tree code at different coordinates is rejected as a duplicate id`() = runTest {
+        repository.createTree(draft())
+        val elsewhere = draft(code = "geo-tam-003").copy(fix = gpsFix(latitude = 15.2000, longitude = 120.6000))
+
+        assertEquals(CreateTreeResult.DuplicateTreeCode("GEO-TAM-003", sameLocation = false), repository.createTree(elsewhere))
+        assertEquals(1, dao.rows.value.size)
+    }
+
+    @Test
+    fun `local duplicate lookup distinguishes the exact record from a reused tree id`() = runTest {
+        repository.createTree(draft())
+
+        assertEquals(LocalDuplicate.RECORD, repository.findLocalDuplicate("geo-tam-003", 15.1449, 120.5887))
+        assertEquals(LocalDuplicate.TREE_ID, repository.findLocalDuplicate("GEO-TAM-003", 15.2000, 120.6000))
+        assertNull(repository.findLocalDuplicate("GEO-TAM-010", 15.1449, 120.5887))
     }
 
     @Test

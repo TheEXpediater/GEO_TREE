@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 from pymongo.database import Database
 
-from app.auth.dependencies import get_db
+from app.core.auth.dependencies import get_db
 from app.database.mongo import ping
 
 SERVICE_NAME = "geo-tree-api"

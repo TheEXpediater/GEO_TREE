@@ -7,8 +7,8 @@ import {
   LogOut,
   Map as MapIcon,
   Menu,
-  Smartphone,
-  Cpu,
+  Settings2,
+  Tags,
   TreePine,
   Users,
   X,
@@ -39,10 +39,12 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/trees", label: "Tree Records", icon: TreePine, match: (p) => p.startsWith("/trees") && !p.startsWith("/trees/map") },
   { to: "/trees/map", label: "Field Map", icon: MapIcon, match: (p) => p.startsWith("/trees/map") || p.startsWith("/field-evidence/map") },
   { to: "/images", label: "Images", icon: Images },
-  { to: "/ai-model", label: "AI Model", icon: Cpu, match: (p) => p.startsWith("/ai-model") || p.startsWith("/classifiers/") },
-  { to: "/mobile", label: "APK Settings", icon: Smartphone, superOnly: true },
+  { to: "/tags", label: "Tags", icon: Tags },
   { to: "/users", label: "Users", icon: Users, superOnly: true },
   { to: "/activity", label: "Activity Log", icon: Activity },
+  // Settings sits directly below Activity Log for Admins and Super Admins; the Backup & Restore
+  // tab inside it is still restricted to Super Admins by the page and the API.
+  { to: "/settings", label: "Settings", icon: Settings2 },
 ];
 
 const TITLES: Array<[RegExp, string, string?]> = [
@@ -52,10 +54,9 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/trees\/[^/]+/, "Tree Record", "/trees"],
   [/^\/trees/, "Tree Records"],
   [/^\/assessments/, "Leaf Assessments"],
+  [/^\/tags/, "Tags"],
   [/^\/images/, "Images"],
-  [/^\/ai-model/, "AI Model"],
-  [/^\/classifiers\/[^/]+/, "Training Images", "/ai-model"],
-  [/^\/mobile/, "APK Settings"],
+  [/^\/settings/, "Settings"],
   [/^\/users/, "Users"],
   [/^\/activity/, "Activity Log"],
   [/^\/help/, "Help Center"],

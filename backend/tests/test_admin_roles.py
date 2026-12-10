@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 import jwt
 import pytest
 
-from app.auth import roles
-from app.auth.security import ALGORITHM, hash_password
+from app.core.auth import roles
+from app.core.auth.security import ALGORITHM, hash_password
 from scripts.promote_super_admin import PromotionError, promote
 
 PASSWORD = "field-tester-pass-1"

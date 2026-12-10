@@ -15,12 +15,16 @@ const SWATCH: Record<MarkerVariant | "selected", string> = {
   selected: "bg-forest border-clay",
 };
 
-export function MapLegend({ items }: { items: Array<{ variant: MarkerVariant | "selected"; label: string }> }) {
+export function MapLegend({ items }: { items: Array<{ variant?: MarkerVariant | "selected"; label: string; color?: string; outline?: string }> }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] text-ink-muted" aria-label="Map legend">
       {items.map((item) => (
         <li key={item.label} className="flex items-center gap-1.5">
-          <span className={cn("h-3.5 w-3.5 shrink-0 rounded-full border-2 shadow-card", SWATCH[item.variant])} aria-hidden />
+          <span
+            className={cn("h-3.5 w-3.5 shrink-0 rounded-full border-2 shadow-card", !item.color && item.variant && SWATCH[item.variant])}
+            style={item.color ? { background: item.color, borderColor: item.outline ?? "#FFFFFF" } : undefined}
+            aria-hidden
+          />
           {item.label}
         </li>
       ))}

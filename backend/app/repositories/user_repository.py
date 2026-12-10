@@ -10,7 +10,7 @@ from pymongo import ASCENDING, ReturnDocument
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
-from app.auth import roles
+from app.core.auth import roles
 from app.database.mongo import USERS
 
 ROLE_ADMIN = roles.ADMIN  # kept for existing imports

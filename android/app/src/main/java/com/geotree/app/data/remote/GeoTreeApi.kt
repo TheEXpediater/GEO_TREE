@@ -44,6 +44,10 @@ interface GeoTreeApi {
     @POST("api/v1/leaf-assessments/{id}/image")
     suspend fun uploadLeafAssessmentImage(@Path("id") id: String, @Part file: MultipartBody.Part): LeafAssessmentRecordDto
 
+    /** Read-only marker colours for the three leaf conditions; works for FIELD_TESTER accounts. */
+    @GET("api/v1/condition-styles")
+    suspend fun conditionStyles(): ConditionStyleListDto
+
     @GET("api/v1/leaf-assessments/changes")
     suspend fun leafAssessmentChanges(
         @Query("after_version") afterVersion: Long,

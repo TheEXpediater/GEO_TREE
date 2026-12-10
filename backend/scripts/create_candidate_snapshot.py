@@ -29,7 +29,7 @@ from app.ai.config import load_ai_settings
 from app.ai.dataset import SplitItem, split_train_validation
 from app.ai.images import load_rgb
 from app.ai.storage import AiStorage
-from app.config import load_settings, local_mongo_uri
+from app.core.config import load_settings, local_mongo_uri
 from app.local_model_console import CLASS_NAMES
 
 

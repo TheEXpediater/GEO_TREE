@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.auth.security import hash_password
+from app.core.auth.security import hash_password
 from app.repositories import user_repository
 from tests.conftest import CLASS_COLORS, leaf_image
 

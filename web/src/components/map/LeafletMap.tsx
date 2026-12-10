@@ -33,14 +33,23 @@ export interface MapMarker {
   title: string;
   /** Short text inside the marker (e.g. an evidence count). */
   label?: string;
+  /** Configured leaf-condition fill (Admin-managed); overrides the variant colour. */
+  color?: string;
+  /** Outline that keeps the fill visible, especially for the white Powdery Mildew marker. */
+  outline?: string;
 }
 
 function icon(marker: MapMarker, selected: boolean): L.DivIcon {
   const size = selected ? 30 : marker.label ? 26 : 20;
   const label = marker.label ? `<span class="gt-marker__label">${marker.label.replace(/[^0-9+]/g, "")}</span>` : "";
+  // Condition colours come from the Admin configuration; a selected marker keeps its fill and gets
+  // the clay ring from the stylesheet, so selection never hides the condition.
+  const style = marker.color
+    ? ` style="background:${marker.color}${selected ? "" : `;border-color:${marker.outline ?? "#FFFFFF"}`}"`
+    : "";
   return L.divIcon({
     className: "gt-marker-host",
-    html: `<span class="gt-marker gt-marker--${marker.variant}${selected ? " is-selected" : ""}">${label}</span>`,
+    html: `<span class="gt-marker gt-marker--${marker.variant}${selected ? " is-selected" : ""}"${style}>${label}</span>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
   });

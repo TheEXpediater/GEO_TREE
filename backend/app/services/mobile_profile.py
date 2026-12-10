@@ -23,7 +23,7 @@ from typing import Any
 from pymongo import DESCENDING
 from pymongo.database import Database
 
-from app.config import Settings
+from app.core.config import Settings
 from app.database.mongo import AI_JOBS, AI_MODELS, CLASSIFIER_CLASSES, CLASSIFIER_IMAGES, DATASET_ARCHIVES, LEAF_ASSESSMENTS, MODEL_EVALUATIONS
 from app.services import dataset_archive, mobile_release
 

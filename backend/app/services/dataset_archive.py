@@ -41,8 +41,8 @@ from pymongo import DESCENDING
 from pymongo.database import Database
 
 from app.database.mongo import CLASSIFIER_IMAGES, DATASET_ARCHIVES
-from app.errors import ApiError
-from app.services import audit
+from app.core.errors import ApiError
+from app.modules.activity_logs import audit
 
 logger = logging.getLogger(__name__)
 

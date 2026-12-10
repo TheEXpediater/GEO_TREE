@@ -8,7 +8,7 @@ import re
 import secrets
 from pathlib import Path
 
-from app.errors import ApiError
+from app.core.errors import ApiError
 
 IMAGE_SUBDIR = "tree_images"
 ASSESSMENT_SUBDIR = "leaf_assessments"

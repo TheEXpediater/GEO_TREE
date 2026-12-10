@@ -1,5 +1,5 @@
-from app.auth.security import verify_password
-from app.config import Settings
+from app.core.auth.security import verify_password
+from app.core.config import Settings
 from app.services.seed import seed_dev_admin
 
 

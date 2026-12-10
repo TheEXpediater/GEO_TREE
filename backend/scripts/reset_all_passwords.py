@@ -6,7 +6,7 @@ Sets ONE password on EVERY GEO Tree account (all roles, active and suspended) in
 * Nothing else changes: account IDs, emails, roles, suspension status and all field data stay as
   they are. No account is created or deleted.
 * ``password_changed_at`` is set to now, so every token issued before the reset is rejected
-  (see app.auth.security.token_predates_password_change): all users must sign in again.
+  (see app.core.auth.security.token_predates_password_change): all users must sign in again.
 * Each change is written to the activity log without the password.
 
 Usage (inside the API container, or from backend/ for a local run):
@@ -26,11 +26,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pymongo.database import Database  # noqa: E402
 
-from app.auth import roles  # noqa: E402
-from app.auth.security import hash_password, verify_password  # noqa: E402
+from app.core.auth import roles  # noqa: E402
+from app.core.auth.security import hash_password, verify_password  # noqa: E402
 from app.database.mongo import USERS  # noqa: E402
 from app.schemas.admin import MIN_PASSWORD_LENGTH  # noqa: E402
-from app.services import audit  # noqa: E402
+from app.modules.activity_logs import audit  # noqa: E402
 
 ACTOR = {"email": "reset_all_passwords.py", "role": "SYSTEM"}
 
@@ -73,7 +73,7 @@ def main() -> int:
     args = parser.parse_args()
     password = sys.stdin.readline().rstrip("\r\n")
 
-    from app.config import load_settings
+    from app.core.config import load_settings
     from app.database.mongo import create_client
 
     settings = load_settings()

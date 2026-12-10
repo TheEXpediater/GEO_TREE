@@ -41,8 +41,8 @@ from app.ai.mobile import head_document
 from app.ai.resources import MemoryGuard
 from app.ai.storage import AiStorage
 from app.database.mongo import ensure_ai_indexes
-from app.errors import ApiError
-from app.services import audit
+from app.core.errors import ApiError
+from app.modules.activity_logs import audit
 from app.repositories import ai_repository, classifier_repository
 
 logger = logging.getLogger(__name__)

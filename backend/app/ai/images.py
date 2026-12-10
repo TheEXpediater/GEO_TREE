@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from app.errors import ApiError
+from app.core.errors import ApiError
 from app.services.image_storage import detect_image_extension
 
 logger = logging.getLogger(__name__)

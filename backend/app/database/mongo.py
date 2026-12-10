@@ -14,11 +14,16 @@ CLASSIFIER_IMAGES = "classifier_images"
 AI_MODELS = "ai_models"
 AI_JOBS = "ai_jobs"
 TAGS = "tags"
+# Map marker colours for the three leaf-assessment conditions (not general tree tags).
+CONDITION_STYLES = "condition_styles"
 AUDIT_LOG = "audit_log"
 # Mobile Settings: published APK releases, uploaded dataset archives, recorded model evaluations.
 APP_RELEASES = "app_releases"
 DATASET_ARCHIVES = "dataset_archives"
 MODEL_EVALUATIONS = "model_evaluations"
+# Module 3.4.12: history of complete VANE backup archives (the ZIP files live on disk).
+BACKUPS = "backups"
+BACKUP_LOCKS = "backup_locks"
 
 
 def create_client(uri: str) -> MongoClient:
@@ -39,6 +44,7 @@ def ensure_indexes(db: Database) -> None:
     db[TAGS].create_index([("id", ASCENDING)], unique=True, name="uniq_tag_id")
     db[TAGS].create_index([("slug", ASCENDING)], unique=True, name="uniq_tag_slug")
     db[TREES].create_index([("tag_ids", ASCENDING)], name="tree_tags")
+    db[CONDITION_STYLES].create_index([("class_key", ASCENDING)], unique=True, name="uniq_condition_class")
     db[AUDIT_LOG].create_index([("at", DESCENDING)], name="audit_at")
     db[AUDIT_LOG].create_index([("action", ASCENDING), ("at", DESCENDING)], name="audit_action")
     # Mobile Settings (additive; nothing existing is changed).
@@ -49,6 +55,9 @@ def ensure_indexes(db: Database) -> None:
     db[DATASET_ARCHIVES].create_index([("uploaded_at", DESCENDING)], name="archive_history")
     db[MODEL_EVALUATIONS].create_index([("id", ASCENDING)], unique=True, name="uniq_evaluation_id")
     db[MODEL_EVALUATIONS].create_index([("model_version", DESCENDING), ("recorded_at", DESCENDING)], name="evaluation_model")
+    # Backup & Restore (3.4.12): archive history and a single exclusive operation lock document.
+    db[BACKUPS].create_index([("id", ASCENDING)], unique=True, name="uniq_backup_id")
+    db[BACKUPS].create_index([("created_at", DESCENDING)], name="backup_history")
 
 
 def ensure_ai_indexes(db: Database) -> None:

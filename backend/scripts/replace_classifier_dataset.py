@@ -38,7 +38,7 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from app.ai.service import AiService, slugify  # noqa: E402
 from app.repositories import ai_repository, classifier_repository  # noqa: E402
-from app.services import audit  # noqa: E402
+from app.modules.activity_logs import audit  # noqa: E402
 
 logger = logging.getLogger("replace_classifier_dataset")
 BATCH = 50  # AiSettings.max_files_per_upload

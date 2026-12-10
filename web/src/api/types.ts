@@ -28,6 +28,30 @@ export interface Tag {
 
 export type TagColor = "forest" | "moss" | "clay" | "amber" | "sky" | "stone" | "berry";
 
+/** The three fixed leaf-assessment conditions. Keys match the classifier's canonical classes. */
+export type ConditionKey = "healthy" | "spotting" | "powdery_mildew";
+
+export interface ConditionStyle {
+  classKey: ConditionKey;
+  name: string;
+  colorKey: string;
+  hexColor: string;
+  outlineHex: string;
+  updatedAt: string | null;
+}
+
+export interface ConditionPaletteEntry {
+  key: string;
+  label: string;
+  hex: string;
+  outlineHex: string;
+}
+
+export interface ConditionStylesResponse {
+  items: ConditionStyle[];
+  palette: ConditionPaletteEntry[];
+}
+
 export type AccuracyLevel = "GOOD" | "ACCEPTABLE" | "LOW";
 
 export interface AssessmentBrief {

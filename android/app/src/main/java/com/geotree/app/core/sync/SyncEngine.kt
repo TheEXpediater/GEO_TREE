@@ -287,8 +287,17 @@ class SyncEngine(
                     repository.markPending(tree.id, "Sign in again to sync.")
                     PushResult.AuthExpired
                 }
-                error.code == "TREE_CODE_CONFLICT" -> {
+                error.code == "TREE_CODE_CONFLICT" || error.code == "DUPLICATE_TREE_ID" -> {
+                    // The Tree ID is taken: the record stays local and unsynced until the code is edited.
                     repository.markFailed(tree.id, "${error.message} Change this tree's code to sync it.")
+                    PushResult.Rejected
+                }
+                error.code == "DUPLICATE_TREE_RECORD" -> {
+                    // Same Tree ID and same GPS pair as a registered tree: correct one of them.
+                    repository.markFailed(
+                        tree.id,
+                        "${error.message} Change this tree's code, or register it at the corrected location, to sync it.",
+                    )
                     PushResult.Rejected
                 }
                 e.code() in 400..499 -> {

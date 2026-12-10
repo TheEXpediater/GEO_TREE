@@ -25,10 +25,12 @@ import com.geotree.app.core.sync.SyncPreferences
 import com.geotree.app.core.sync.SyncScheduler
 import com.geotree.app.core.sync.SyncStatusTracker
 import com.geotree.app.data.repository.AuthRepository
+import com.geotree.app.data.repository.ConditionStyleRepository
 import com.geotree.app.data.repository.LeafAssessmentRepository
 import com.geotree.app.data.repository.LocalImageReader
 import com.geotree.app.data.repository.TreeRepository
 import com.geotree.app.feature.locator.map.Basemap
+import com.geotree.app.feature.locator.map.ConditionStyleStore
 import com.geotree.app.feature.locator.map.MapSourceSettings
 import com.geotree.app.feature.locator.map.OfflineMapInstaller
 import com.geotree.app.feature.locator.map.OfflineMapLocator
@@ -116,6 +118,10 @@ class AppContainer(context: Context) {
     val routeProvider: RouteProvider = DirectRouteProvider(navigationConfig)
 
     val mapSourceSettings = MapSourceSettings(preferences)
+
+    /** Admin-configured marker colours for the three leaf conditions, cached for offline use. */
+    val conditionStyleStore = ConditionStyleStore(preferences)
+    val conditionStyleRepository = ConditionStyleRepository(conditionStyleStore, apiProvider::api)
 
     /** The PSAU/Magalang field map bundled in assets/offline_map, installed to filesDir/offline_map. */
     val offlineMapInstaller = OfflineMapInstaller(

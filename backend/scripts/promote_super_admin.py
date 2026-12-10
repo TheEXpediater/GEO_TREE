@@ -21,9 +21,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pymongo.database import Database  # noqa: E402
 
-from app.auth import roles  # noqa: E402
+from app.core.auth import roles  # noqa: E402
 from app.repositories import user_repository  # noqa: E402
-from app.services import audit  # noqa: E402
+from app.modules.activity_logs import audit  # noqa: E402
 
 
 class PromotionError(ValueError):
@@ -59,7 +59,7 @@ def main() -> int:
     parser.add_argument("--allow-additional", action="store_true", help="allow a second Super Admin")
     args = parser.parse_args()
 
-    from app.config import load_settings
+    from app.core.config import load_settings
     from app.database.mongo import create_client
 
     settings = load_settings()

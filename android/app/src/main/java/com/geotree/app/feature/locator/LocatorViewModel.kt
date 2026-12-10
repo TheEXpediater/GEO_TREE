@@ -2,6 +2,7 @@ package com.geotree.app.feature.locator
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.geotree.app.core.database.MapTreeRecord
 import com.geotree.app.core.database.TreeEntity
 import com.geotree.app.core.design.PillTone
 import com.geotree.app.core.location.GpsFix
@@ -25,6 +26,8 @@ import com.geotree.app.data.repository.SyncCounts
 import com.geotree.app.data.repository.TreeRepository
 import com.geotree.app.feature.locator.map.Basemap
 import com.geotree.app.feature.locator.map.CameraCommand
+import com.geotree.app.feature.locator.map.ConditionColors
+import com.geotree.app.feature.locator.map.MapCategory
 import com.geotree.app.feature.locator.map.MapCamera
 import com.geotree.app.feature.locator.map.MapCoverage
 import com.geotree.app.feature.locator.map.MapSourceType
@@ -45,8 +48,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 enum class TrackingState { PERMISSION_REQUIRED, LOCATION_DISABLED, SEARCHING, TRACKING }
 
@@ -114,11 +119,43 @@ class LocatorViewModel(
     private val declination: DeclinationSource = DeclinationSource.None,
     session: Flow<Session?> = flowOf(null),
     private val clock: () -> Long = System::currentTimeMillis,
+    /** Cached Admin marker colours; the defaults apply until a configuration is available. */
+    conditionColorsFlow: Flow<ConditionColors> = flowOf(ConditionColors.DEFAULT),
+    private val refreshConditionColors: suspend () -> Boolean = { false },
 ) : ViewModel() {
 
-    /** Markers are driven only by Room. */
-    val trees: StateFlow<List<TreeEntity>> = repository.observeTrees()
+    /**
+     * Markers are driven only by Room: one query returns every active tree with its latest valid
+     * assessment, so a new scan recolours its marker as soon as the record is written locally.
+     */
+    val mapTrees: StateFlow<List<MapTreeRecord>> = repository.observeMapTrees()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Tree rows (without assessment detail) for selection, guidance and distance. */
+    val trees: StateFlow<List<TreeEntity>> = mapTrees
+        .map { records -> records.map(MapTreeRecord::tree) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val conditionColors: StateFlow<ConditionColors> = conditionColorsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ConditionColors.DEFAULT)
+
+    private val _filters = MutableStateFlow(MapFilters())
+    val filters: StateFlow<MapFilters> = _filters.asStateFlow()
+
+    /** Trees that pass every active filter; the map, the count and the list sheet all use this. */
+    val visibleTrees: StateFlow<List<MapTreeRecord>> = combine(mapTrees, _filters) { records, filters ->
+        filterTrees(records, filters)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Per-category counts for the layer rows (every filter except the layers themselves). */
+    val countsByLayer: StateFlow<Map<MapCategory, Int>> = combine(mapTrees, _filters) { records, filters ->
+        layerCounts(records, filters)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, MapCategory.entries.associateWith { 0 })
+
+    /** Counts of the whole dataset, to explain what filtering hid. */
+    val totalsByCategory: StateFlow<Map<MapCategory, Int>> = mapTrees
+        .map(::categoryCounts)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MapCategory.entries.associateWith { 0 })
 
     val syncIndicator: StateFlow<SyncIndicator> = combine(repository.observeSyncCounts(), syncTracker.state, session) { counts, activity, s ->
         val state = if (s == null) SessionState.NONE else sessionState(s, clock())
@@ -340,6 +377,48 @@ class LocatorViewModel(
     }
 
     fun togglePanel() = setPanelExpanded(!_panelExpanded.value)
+
+    // Filters (Module 3.4.9) ----------------------------------------------------------------------
+    /** Applies [filters]; a selected tree that the filters hide is deselected, never left stale. */
+    fun updateFilters(filters: MapFilters) {
+        _filters.value = filters
+        val selected = _selectedTreeId.value ?: return
+        if (filterTrees(mapTrees.value, filters).none { it.tree.id == selected }) _selectedTreeId.value = null
+    }
+
+    fun setTreeCodeFilter(text: String) = updateFilters(_filters.value.copy(treeCode = text))
+
+    fun setAgeRange(minAge: Int?, maxAge: Int?) = updateFilters(_filters.value.copy(minAge = minAge, maxAge = maxAge))
+
+    fun setIncludeUnknownAge(include: Boolean) = updateFilters(_filters.value.copy(includeUnknownAge = include))
+
+    fun setAssessmentDates(from: LocalDate?, to: LocalDate?) = updateFilters(_filters.value.copy(fromDate = from, toDate = to))
+
+    fun setIncludeUndated(include: Boolean) = updateFilters(_filters.value.copy(includeUndated = include))
+
+    /** Turning one layer off never touches the other three, nor any saved colour. */
+    fun toggleLayer(category: MapCategory) {
+        val layers = _filters.value.layers
+        updateFilters(_filters.value.copy(layers = if (category in layers) layers - category else layers + category))
+    }
+
+    fun selectAllLayers() = updateFilters(_filters.value.copy(layers = MapCategory.entries.toSet()))
+
+    fun clearLayers() = updateFilters(_filters.value.copy(layers = emptySet()))
+
+    /** Back to the opening map: every layer, no search, no age or date range. */
+    fun resetFilters() = updateFilters(MapFilters())
+
+    /** Refreshes the Admin marker colours; a failure keeps the cached ones. Never blocks drawing. */
+    fun refreshConditionStyles() {
+        viewModelScope.launch { refreshConditionColors() }
+    }
+
+    /** Focus a tree from another screen; if filters would hide it, the filters are cleared first. */
+    fun revealTree(id: String) {
+        if (filterTrees(mapTrees.value, _filters.value).none { it.tree.id == id }) resetFilters()
+        focusTree(id)
+    }
 
     /** Marker tap: select and bring the tree to field-level zoom. */
     fun selectTree(id: String?) {

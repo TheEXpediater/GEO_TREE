@@ -272,7 +272,9 @@ function MetadataCard({ tree }: { tree: Tree }) {
       await save.mutateAsync(result.edit);
       toast.success("Tree record saved", "Field devices receive the change on their next sync.");
     } catch (error) {
-      if (error instanceof ApiError && error.code === "TREE_CODE_CONFLICT") setErrors({ treeCode: error.message });
+      // Duplicate Tree IDs are rejected by the verification module (section 3.4.10).
+      if (error instanceof ApiError && ["TREE_CODE_CONFLICT", "DUPLICATE_TREE_ID", "DUPLICATE_TREE_RECORD"].includes(error.code))
+        setErrors({ treeCode: error.message });
       else toast.error("Couldn't save the tree", errorMessage(error));
     }
   }

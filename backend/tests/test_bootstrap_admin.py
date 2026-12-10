@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 from bootstrap_admin import BootstrapError, bootstrap_admin  # noqa: E402
 
-from app.auth.security import verify_password  # noqa: E402
+from app.core.auth.security import verify_password  # noqa: E402
 from app.repositories import user_repository  # noqa: E402
 
 

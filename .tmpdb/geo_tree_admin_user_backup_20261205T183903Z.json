@@ -1,0 +1,44 @@
+[
+  {
+    "_id": {
+      "$oid": "6aba7ae71741e8ea5e75ff64"
+    },
+    "email": "admin@gmail.com",
+    "password_hash": "$2b$12$ZWzsc55xs0rJAFklSeAPs.pUJHZr6VoyVsV7W6DyT/M9VZ8x5j7ly",
+    "display_name": "Admin",
+    "created_at": {
+      "$date": "2026-09-28T14:34:15.596Z"
+    },
+    "role": "ADMIN",
+    "last_login_at": {
+      "$date": "2026-12-05T18:36:51.417Z"
+    },
+    "password_changed_at": {
+      "$date": "2026-12-05T15:15:57.214Z"
+    },
+    "updated_at": {
+      "$date": "2026-10-11T06:48:09.148Z"
+    },
+    "updated_by": "reset_all_passwords.py",
+    "active": true
+  },
+  {
+    "_id": {
+      "$oid": "6b0298ca029383aecc5904a1"
+    },
+    "email": "user@gmail.com",
+    "display_name": "Field Tester",
+    "role": "FIELD_TESTER",
+    "active": true,
+    "password_hash": "$2b$12$ZWzsc55xs0rJAFklSeAPs.pUJHZr6VoyVsV7W6DyT/M9VZ8x5j7ly",
+    "password_changed_at": {
+      "$date": "2026-12-05T15:15:57.214Z"
+    },
+    "created_at": {
+      "$date": "2026-11-22T07:24:58.891Z"
+    },
+    "last_login_at": {
+      "$date": "2026-12-05T16:10:53.180Z"
+    }
+  }
+]

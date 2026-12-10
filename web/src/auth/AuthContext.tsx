@@ -27,7 +27,7 @@ export function isAdminRole(role: Role | null | undefined): boolean {
   return role === "SUPER_ADMIN" || role === "ADMIN";
 }
 
-/** Account management, APK settings and model retraining are Super Admin only. */
+/** Account management and APK settings are Super Admin only. */
 export function isSuperAdminRole(role: Role | null | undefined): boolean {
   return role === "SUPER_ADMIN";
 }

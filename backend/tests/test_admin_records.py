@@ -49,7 +49,8 @@ def test_tree_code_edit_conflicts_are_explicit(client, auth_headers):
     create_tree(client, auth_headers, tree_code="GEO-TAM-001")
     other = create_tree(client, auth_headers, tree_code="GEO-TAM-002")
     response = client.patch(f"{ADMIN}/trees/{other}", json={"treeCode": "geo-tam-001"}, headers=auth_headers)
-    assert response.status_code == 409 and response.json()["error"]["code"] == "TREE_CODE_CONFLICT"
+    # Both trees share the default coordinates, so this is an exact duplicate record.
+    assert response.status_code == 409 and response.json()["error"]["code"] == "DUPLICATE_TREE_RECORD"
     renamed = client.patch(f"{ADMIN}/trees/{other}", json={"treeCode": "geo-tam-010"}, headers=auth_headers)
     assert renamed.json()["treeCode"] == "GEO-TAM-010"
 
@@ -195,7 +196,7 @@ def test_activity_log_filters_by_action(client, auth_headers):
 def test_built_web_app_is_served_without_shadowing_the_api(tmp_path, db):
     from fastapi.testclient import TestClient
 
-    from app.config import Settings
+    from app.core.config import Settings
     from app.main import create_app
 
     dist = tmp_path / "web_dist"

@@ -9,7 +9,7 @@ from app.ai.features import BackboneUnavailable, Dinov2FeatureExtractor, preproc
 from app.ai.head import LinearHead, fit_head
 from app.ai.images import load_rgb, validate_image
 from app.ai.metrics import classification_metrics
-from app.errors import ApiError
+from app.core.errors import ApiError
 from tests.conftest import leaf_image
 
 

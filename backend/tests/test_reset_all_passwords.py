@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.auth import roles
+from app.core.auth import roles
 from scripts.reset_all_passwords import ResetError, reset_all
 from tests.test_admin_roles import add_user, headers_for, login
 from tests.test_leaf_assessments import create_tree

@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from app.ai.config import AiSettings
 from app.ai.head import fit_head
-from app.config import Settings, local_mongo_uri
+from app.core.config import Settings, local_mongo_uri
 from app.local_model_console import CLASS_NAMES, LocalModelConsole, assign_stratified_group_splits
 from app.main import create_app
 from tests.conftest import CLASS_COLORS, FakeExtractor, leaf_image
@@ -117,7 +117,7 @@ def test_console_router_is_not_mounted_for_production_atlas_configuration(tmp_pa
 def test_local_admin_password_recovery_authenticates_and_survives_app_restart(tmp_path, fake_extractor):
     import mongomock
 
-    from app.auth.security import hash_password, verify_password
+    from app.core.auth.security import hash_password, verify_password
     from scripts.reset_local_admin_password import reset_existing_local_admin_password
 
     db = mongomock.MongoClient(tz_aware=True)["geo_tree"]

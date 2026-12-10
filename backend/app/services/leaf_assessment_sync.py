@@ -18,7 +18,7 @@ from typing import Any
 from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
-from app.errors import ApiError
+from app.core.errors import ApiError
 from app.repositories import leaf_assessment_repository, tree_repository
 from app.schemas.leaf_assessment import LeafAssessmentSyncRequest
 

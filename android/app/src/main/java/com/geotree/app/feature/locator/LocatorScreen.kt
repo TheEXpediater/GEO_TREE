@@ -115,9 +115,15 @@ fun LocatorScreen(
             headingSource = c.headingSource,
             declination = DeclinationSource.Android,
             session = c.sessionStore.session,
+            conditionColorsFlow = c.conditionStyleRepository.colors,
+            refreshConditionColors = c.conditionStyleRepository::refresh,
         )
     }
     val trees by viewModel.trees.collectAsStateWithLifecycle()
+    val mapTrees by viewModel.visibleTrees.collectAsStateWithLifecycle()
+    val conditionColors by viewModel.conditionColors.collectAsStateWithLifecycle()
+    val filters by viewModel.filters.collectAsStateWithLifecycle()
+    val layerCounts by viewModel.countsByLayer.collectAsStateWithLifecycle()
     val sync by viewModel.syncIndicator.collectAsStateWithLifecycle()
     val fix by viewModel.currentFix.collectAsStateWithLifecycle()
     val tracking by viewModel.tracking.collectAsStateWithLifecycle()
@@ -139,6 +145,7 @@ fun LocatorScreen(
 
     val snackbar = remember { SnackbarHostState() }
     var showList by remember { mutableStateOf(false) }
+    var showFilters by remember { mutableStateOf(false) }
     // Measured, not guessed: controls and map ornaments are placed around the real sizes.
     var bottomOverlayPx by remember { mutableIntStateOf(0) }
     var panelPx by remember { mutableIntStateOf(0) }
@@ -159,6 +166,8 @@ fun LocatorScreen(
     // GPS runs only while the Map is visible; leaving the tab or backgrounding the app releases it.
     LifecycleStartEffect(Unit) {
         viewModel.startTracking()
+        // The Map tab becoming active is also when an Admin colour change is picked up.
+        viewModel.refreshConditionStyles()
         onStopOrDispose { viewModel.stopTracking() }
     }
     LaunchedEffect(tracking) {
@@ -168,7 +177,8 @@ fun LocatorScreen(
     LaunchedEffect(focusId, trees) {
         val id = focusId ?: return@LaunchedEffect
         if (trees.none { it.id == id }) return@LaunchedEffect
-        viewModel.focusTree(id)
+        // If a filter would hide the tree, the filters are cleared so the handover still lands.
+        viewModel.revealTree(id)
         val code = savedCode
         onFocusConsumed()
         if (code != null) snackbar.showSnackbar("$code saved on this device · sync pending")
@@ -192,7 +202,7 @@ fun LocatorScreen(
     }
 
     val topBarDp = with(density) { topBarPx.toDp() }
-    val showEmptyState = trees.isEmpty() && navigation == null
+    val showEmptyState = mapTrees.isEmpty() && navigation == null
     // Bottom-left map ornaments (logo, ⓘ attribution) sit above whatever occupies the bottom-left.
     val leftStackPx = when {
         navigation != null -> panelPx
@@ -207,7 +217,8 @@ fun LocatorScreen(
         val panelMaxHeight = (maxHeight - topBarDp - 56.dp - with(density) { controlsPx.toDp() } - 36.dp).coerceAtLeast(160.dp)
         TreeMap(
             styleJson = basemap.styleJson,
-            trees = trees,
+            trees = mapTrees,
+            colors = conditionColors,
             selectedTreeId = selectedId,
             destinationTreeId = navigation?.destination?.treeId,
             route = navigation?.route?.geometry,
@@ -272,7 +283,8 @@ fun LocatorScreen(
                             modifier = Modifier.onSizeChanged { emptyStatePx = it.height },
                         ) {
                             Text(
-                                "No trees tagged yet.\nTap Tag Tree to register one.",
+                                if (filters.hasFilter) "No trees match these filters.\nAdjust or reset them in Filters & layers."
+                                else "No trees tagged yet.\nTap Tag Tree to register one.",
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(12.dp).testTag("empty_state"),
                             )
@@ -283,6 +295,8 @@ fun LocatorScreen(
                     modifier = Modifier.onSizeChanged { controlsPx = it.height },
                     mapMode = mapMode,
                     navigating = navigation != null,
+                    activeFilters = filters.activeCount,
+                    onFilters = { showFilters = true },
                     onMyLocation = viewModel::centerOnCurrentLocation,
                     onTagTree = onTagTree,
                 )
@@ -306,16 +320,17 @@ fun LocatorScreen(
         SnackbarHost(snackbar, Modifier.align(Alignment.TopCenter).padding(top = topBarDp + 64.dp))
     }
 
-    trees.firstOrNull { it.id == selectedId }?.let { tree ->
+    mapTrees.firstOrNull { it.tree.id == selectedId }?.let { record ->
         TreeSummarySheet(
-            tree = tree,
+            record = record,
+            colors = conditionColors,
             distanceMeters = selectedDistance,
-            isDestination = navigation?.destination?.treeId == tree.id,
+            isDestination = navigation?.destination?.treeId == record.tree.id,
             onDismiss = { viewModel.selectTree(null) },
-            onViewDetails = { onOpenTree(tree.id) },
+            onViewDetails = { onOpenTree(record.tree.id) },
             onNavigate = {
                 if (tracking == TrackingState.PERMISSION_REQUIRED) requestLocation()
-                viewModel.startNavigation(tree.id)
+                viewModel.startNavigation(record.tree.id)
             },
         )
     }
@@ -329,12 +344,25 @@ fun LocatorScreen(
     }
     if (showList) {
         TreeListSheet(
-            trees = trees,
+            trees = mapTrees,
+            colors = conditionColors,
             onDismiss = { showList = false },
             onSelect = { id ->
                 showList = false
                 viewModel.focusTree(id)
             },
+        )
+    }
+    if (showFilters) {
+        MapFilterSheet(
+            filters = filters,
+            counts = layerCounts,
+            visibleCount = mapTrees.size,
+            totalCount = trees.size,
+            colors = conditionColors,
+            onChange = viewModel::updateFilters,
+            onReset = viewModel::resetFilters,
+            onDismiss = { showFilters = false },
         )
     }
 }
@@ -345,11 +373,21 @@ private fun MapControls(
     modifier: Modifier = Modifier,
     mapMode: MapFollowMode,
     navigating: Boolean,
+    activeFilters: Int,
+    onFilters: () -> Unit,
     onMyLocation: () -> Unit,
     onTagTree: () -> Unit,
 ) {
     val following = mapMode != MapFollowMode.FREE
     Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SmallFloatingActionButton(
+            onClick = onFilters,
+            containerColor = if (activeFilters > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("map_filters").semantics {
+                contentDescription = if (activeFilters > 0) "Filters and layers, $activeFilters active" else "Filters and layers"
+            },
+        ) { Icon(painterResource(R.drawable.ic_map_filters), contentDescription = null) }
         SmallFloatingActionButton(
             onClick = onMyLocation,
             containerColor = if (following) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,

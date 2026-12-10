@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from pymongo.database import Database  # noqa: E402
 
-from app.auth.security import hash_password  # noqa: E402
+from app.core.auth.security import hash_password  # noqa: E402
 from app.repositories import user_repository  # noqa: E402
 
 MIN_PASSWORD_LENGTH = 10
@@ -66,7 +66,7 @@ def main() -> int:
         print("Set BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD first (see this file's docstring).")
         return 2
 
-    from app.config import load_settings
+    from app.core.config import load_settings
     from app.database.mongo import create_client, ensure_indexes
 
     settings = load_settings()

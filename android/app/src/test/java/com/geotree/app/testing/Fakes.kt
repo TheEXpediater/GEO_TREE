@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteConstraintException
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import com.geotree.app.core.database.MapTreeRecord
 import com.geotree.app.core.database.SyncStatus
 import com.geotree.app.core.database.SyncStatusCount
 import com.geotree.app.core.database.TreeDao
@@ -15,6 +16,8 @@ import com.geotree.app.core.location.LocationSource
 import com.geotree.app.core.location.LocationUpdateProfile
 import com.geotree.app.core.orientation.HeadingSource
 import com.geotree.app.core.orientation.RawHeading
+import com.geotree.app.data.remote.ConditionStyleDto
+import com.geotree.app.data.remote.ConditionStyleListDto
 import com.geotree.app.data.remote.GeoTreeApi
 import com.geotree.app.data.remote.HealthDto
 import com.geotree.app.data.remote.LeafAssessmentChangesDto
@@ -35,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import okhttp3.MediaType.Companion.toMediaType
@@ -61,6 +65,16 @@ class FakeTreeDao : TreeDao {
     }
 
     override fun observeAll(): Flow<List<TreeEntity>> = rows.map { m -> m.values.filterNot(TreeEntity::archived).sortedByDescending(TreeEntity::createdAt) }
+
+    /** Map records are supplied directly by tests; rows without one have no assessment yet. */
+    val mapRecords = MutableStateFlow<Map<String, MapTreeRecord>>(emptyMap())
+
+    override fun observeMapTrees(): Flow<List<MapTreeRecord>> = combine(rows, mapRecords) { trees, latest ->
+        trees.values.filterNot(TreeEntity::archived)
+            .map { latest[it.id] ?: MapTreeRecord(it, null, null, null, null, null) }
+                        .sortedByDescending { it.tree.createdAt }
+    }
+
     override fun observeById(id: String): Flow<TreeEntity?> = rows.map { it[id] }
     override fun observeStatusCounts(): Flow<List<SyncStatusCount>> =
         rows.map { m -> m.values.filterNot(TreeEntity::archived).groupingBy { it.syncStatus }.eachCount().map { SyncStatusCount(it.key, it.value) } }
@@ -134,8 +148,16 @@ class FakeGeoTreeServer : GeoTreeApi {
             throw IOException("unexpected end of stream")
         }
         val code = body.treeCode.uppercase()
-        trees.values.firstOrNull { it.treeCode == code && it.id != body.id }?.let {
-            throw httpError(409, "TREE_CODE_CONFLICT", "Tree Code $code is already registered to another tree.")
+        trees.values.firstOrNull { it.treeCode == code && it.id != body.id }?.let { holder ->
+            // Same rules as backend section 3.4.10.
+            if (holder.latitude == body.latitude && holder.longitude == body.longitude) {
+                throw httpError(
+                    409,
+                    "DUPLICATE_TREE_RECORD",
+                    "This Tree ID and location are already registered.",
+                )
+            }
+            throw httpError(409, "DUPLICATE_TREE_ID", "This Tree ID is already registered to another tree.")
         }
         val existing = trees[body.id]
         if (existing != null && Instant.parse(existing.updatedAt) >= Instant.parse(body.updatedAt)) {
@@ -214,6 +236,15 @@ class FakeGeoTreeServer : GeoTreeApi {
         assessments[id] = updated
         return updated
     }
+
+    override suspend fun conditionStyles(): ConditionStyleListDto =
+        ConditionStyleListDto(
+            listOf(
+                ConditionStyleDto("healthy", "Healthy", "leaf", "#2E7D4F", "#FFFFFF"),
+                ConditionStyleDto("spotting", "Spotting", "orange", "#E07A1F", "#FFFFFF"),
+                ConditionStyleDto("powdery_mildew", "Powdery Mildew", "white", "#FFFFFF", "#1F3D2B"),
+            ),
+        )
 
     override suspend fun leafAssessmentChanges(afterVersion: Long, limit: Int): LeafAssessmentChangesDto {
         val newer = assessments.values.filter { it.serverVersion > afterVersion }.sortedBy { it.serverVersion }

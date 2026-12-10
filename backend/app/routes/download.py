@@ -10,9 +10,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse, RedirectResponse
 
-from app.auth.dependencies import get_settings
-from app.config import Settings
-from app.errors import ApiError
+from app.core.auth.dependencies import get_settings
+from app.core.config import Settings
+from app.core.errors import ApiError
 from app.services.mobile_release import APK_FILE_NAME
 
 router = APIRouter(tags=["download"])

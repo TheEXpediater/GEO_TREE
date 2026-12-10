@@ -18,10 +18,10 @@ from pydantic import BaseModel, Field
 from pymongo.database import Database
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import get_db, get_settings, require_super_admin
-from app.config import Settings
-from app.errors import ApiError
-from app.routes.pagination import PageParams, page_params
+from app.core.auth.dependencies import get_db, get_settings, require_super_admin
+from app.core.config import Settings
+from app.core.errors import ApiError
+from app.shared.pagination import PageParams, page_params
 from app.services import dataset_archive, mobile_profile, mobile_release
 
 router = APIRouter(prefix="/api/v1/admin/mobile", tags=["admin: mobile settings"],

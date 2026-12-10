@@ -7,27 +7,23 @@ from typing import Any
 from fastapi import FastAPI
 from pymongo.database import Database
 
-from app.config import Settings, load_settings, local_mongo_uri
+from app.core.config import Settings, load_settings, local_mongo_uri
+from app.core.errors import install_error_handlers
+from app.core.auth.rate_limit import LoginRateLimiter
 from app.database.mongo import create_client, ensure_indexes
-from app.errors import install_error_handlers
+from app.modules.activity_logs import routes as activity_logs
+from app.modules.assessment_history import routes as assessment_history
+from app.modules.assessment_results import admin_routes as assessment_admin, routes as assessment_results
+from app.modules.backup_restore import routes as backup_restore
+from app.modules.interactive_map import routes as interactive_map
+from app.modules.leaf_assessment import routes as leaf_assessment
+from app.modules.map_filtering import condition_style_repository, routes as map_filtering
+from app.modules.tree_photo_documentation import routes as tree_photo_documentation
+from app.modules.tree_registration import admin_routes as tree_admin, routes as tree_registration
+from app.modules.user_access import routes as user_access, users as user_management
 from app.repositories import ai_repository
-from app.auth.rate_limit import LoginRateLimiter
-from app.routes import (
-    admin_assessments,
-    admin_classifiers,
-    admin_map,
-    admin_mobile,
-    admin_overview,
-    admin_trees,
-    admin_users,
-    ai,
-    auth,
-    download,
-    health,
-    leaf_assessments,
-    trees,
-    uploads,
-)
+# Platform (Vane) administration routes: model training, mobile releases, dashboard and APK hosting.
+from app.routes import admin_classifiers, admin_mobile, admin_overview, download, health
 from app.routes import local_model_console
 from app.services import dataset_archive
 from app.services.seed import seed_dev_admin
@@ -65,6 +61,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             db = client[settings.mongo_database]
         settings.tree_image_dir.mkdir(parents=True, exist_ok=True)
         ensure_indexes(db)
+        condition_style_repository.seed(db)  # the three fixed leaf conditions; never overwrites
         seed_dev_admin(db, settings)
         dataset_archive.fail_interrupted(db)
         app.state.db = db
@@ -115,19 +112,35 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.login_limiter = LoginRateLimiter(settings.login_max_failures, settings.login_window_seconds)
     install_error_handlers(app)
     app.include_router(health.router)
-    app.include_router(auth.router)
-    app.include_router(trees.router)
-    app.include_router(leaf_assessments.router)
-    app.include_router(uploads.router)
+    # Module 3.4.1 User Access: sign-in and account management.
+    app.include_router(user_access.router)
+    # Module 3.4.2 Tamarind Tree Registration and Geotagging.
+    app.include_router(tree_registration.router)
+    # Module 3.4.8 Assessment History and Progress Tracking.
+    app.include_router(assessment_history.router)
+    # Module 3.4.7 Tamarind Tree Photo Documentation (authenticated image delivery).
+    app.include_router(tree_photo_documentation.router)
     app.include_router(download.router)
     app.include_router(admin_classifiers.router)
-    app.include_router(ai.router)
+    # Module 3.4.4 Image-Based Tamarind Leaf Assessment.
+    app.include_router(leaf_assessment.router)
     app.include_router(admin_overview.router)
-    app.include_router(admin_users.router)
-    app.include_router(admin_trees.router)
-    app.include_router(admin_assessments.router)
-    app.include_router(admin_map.router)
+    # Module 3.4.6 System Activity Log.
+    app.include_router(activity_logs.router)
+    # Module 3.4.1 User Access: account administration.
+    app.include_router(user_management.router)
+    # Module 3.4.2 Tamarind Tree Registration: web tree records and general tags.
+    app.include_router(tree_admin.router)
+    # Module 3.4.5 Assessment Result and Record.
+    app.include_router(assessment_results.router)
+    app.include_router(assessment_admin.router)
+    # Module 3.4.3 Interactive Tamarind Map.
+    app.include_router(interactive_map.router)
+    # Module 3.4.9 Map Filtering and Layer Controls.
+    app.include_router(map_filtering.router)
     app.include_router(admin_mobile.router)
+    # Module 3.4.12 Backup and Restore (Super Admin only).
+    app.include_router(backup_restore.router)
     if settings.local_model_console_enabled and settings.ai.enabled and local_mongo_uri(settings.mongo_uri):
         # Register before the web fallback, which otherwise captures this route as an unknown API.
         app.include_router(local_model_console.router)

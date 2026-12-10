@@ -22,10 +22,11 @@ from typing import Any
 from pymongo import DESCENDING
 from pymongo.database import Database
 
-from app.config import Settings
+from app.core.config import Settings
 from app.database.mongo import APP_RELEASES, DATASET_ARCHIVES
-from app.errors import ApiError
-from app.services import apk_inspect, audit
+from app.core.errors import ApiError
+from app.services import apk_inspect
+from app.modules.activity_logs import audit
 
 APK_FILE_NAME = "GEO_Tree.apk"
 PACKAGE_NAME = "com.geotree.app"

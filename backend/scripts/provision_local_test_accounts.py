@@ -15,8 +15,8 @@ from pathlib import Path
 from bson import json_util
 from pymongo import MongoClient
 
-from app.auth.security import hash_password
-from app.config import load_settings, local_mongo_uri
+from app.core.auth.security import hash_password
+from app.core.config import load_settings, local_mongo_uri
 from app.database.mongo import USERS
 
 ACCOUNTS = (

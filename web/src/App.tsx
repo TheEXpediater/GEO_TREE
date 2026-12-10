@@ -5,14 +5,13 @@ import { isAdminRole, isSuperAdminRole, useAuth } from "./auth/AuthContext";
 import { AccessRestricted } from "./components/AccessRestricted";
 import { EmptyState, Skeleton } from "./components/ui/Display";
 import { ActivityPage } from "./features/activity/ActivityPage";
-import { AIModelPage } from "./features/ai-models/AIModelPage";
 import { AssessmentsPage } from "./features/assessments/AssessmentsPage";
 import { LoginPage } from "./features/auth/LoginPage";
-import { ClassImagesPage } from "./features/classifiers/ClassImagesPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { ImagesPage } from "./features/images/ImagesPage";
 import { HelpCenterPage } from "./features/help/HelpCenterPage";
-import { MobileSettingsPage } from "./features/mobile/MobileSettingsPage";
+import { SettingsPage } from "./features/settings/SettingsPage";
+import { TagsPage } from "./features/tags/TagsPage";
 import { TreesPage } from "./features/trees/TreesPage";
 import { UsersPage } from "./features/users/UsersPage";
 import { AppShell } from "./layouts/AppShell";
@@ -34,6 +33,14 @@ function RequireAdmin({ children }: { children: ReactNode }) {
   if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (!isAdminRole(user.role)) return <Navigate to="/login" replace />;
   return <>{children}</>;
+}
+
+/** Old /mobile bookmarks keep working and land on the matching Settings tab. */
+function MobileSettingsRedirect() {
+  const location = useLocation();
+  const requested = new URLSearchParams(location.search).get("tab");
+  const tab = requested === "model" || requested === "release" ? `?tab=${requested}` : "";
+  return <Navigate to={`/settings${tab}`} replace />;
 }
 
 /** Super Admin-only pages render an explanation instead of privileged content for normal Admins. */
@@ -70,13 +77,16 @@ export function App() {
         <Route path="trees/:treeId" element={<Lazy><TreeDetailPage /></Lazy>} />
         <Route path="field-evidence/map" element={<Lazy><EvidenceMapPage /></Lazy>} />
         <Route path="assessments" element={<AssessmentsPage />} />
+        <Route path="tags" element={<TagsPage />} />
         <Route path="images" element={<ImagesPage />} />
         <Route path="help" element={<HelpCenterPage />} />
-        <Route path="ai-model" element={<AIModelPage />} />
-        <Route path="classifiers" element={<Navigate to="/ai-model?tab=classifier" replace />} />
-        <Route path="classifiers/:classId" element={<ClassImagesPage />} />
-        <Route path="models" element={<Navigate to="/ai-model?tab=models" replace />} />
-        <Route path="mobile" element={<RequireSuperAdmin feature="APK Management"><MobileSettingsPage /></RequireSuperAdmin>} />
+        {/* Classifier, training, and APK-build pages are retired; bookmarked URLs return to the Dashboard. */}
+        <Route path="ai-model" element={<Navigate to="/" replace />} />
+        <Route path="classifiers" element={<Navigate to="/" replace />} />
+        <Route path="classifiers/:classId" element={<Navigate to="/" replace />} />
+        <Route path="models" element={<Navigate to="/" replace />} />
+        <Route path="mobile" element={<MobileSettingsRedirect />} />
+        <Route path="settings" element={<SettingsPage />} />
         <Route path="users" element={<RequireSuperAdmin feature="Account Management"><UsersPage /></RequireSuperAdmin>} />
         <Route path="activity" element={<ActivityPage />} />
         <Route path="*" element={<EmptyState title="Page not found" description="This page does not exist in VANE." />} />

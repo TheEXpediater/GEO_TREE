@@ -30,6 +30,14 @@ def find_by_code(db: Database, tree_code_normalized: str) -> dict[str, Any] | No
     return db[TREES].find_one({"tree_code_normalized": tree_code_normalized}, _PROJECTION)
 
 
+def find_by_code_excluding(db: Database, tree_code_normalized: str, exclude_id: str | None) -> dict[str, Any] | None:
+    """The other tree holding this Tree Code, if any (``exclude_id`` is the record being saved)."""
+    selector: dict[str, Any] = {"tree_code_normalized": tree_code_normalized}
+    if exclude_id is not None:
+        selector["id"] = {"$ne": exclude_id}
+    return db[TREES].find_one(selector, _PROJECTION)
+
+
 def insert(db: Database, document: dict[str, Any]) -> None:
     db[TREES].insert_one(dict(document))
 

@@ -10,14 +10,14 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Request
 from pymongo.database import Database
 
-from app.auth.dependencies import get_db, require_admin
+from app.core.auth.dependencies import get_db, require_admin
 from app.database.mongo import AI_JOBS, AI_MODELS, CLASSIFIER_CLASSES, LEAF_ASSESSMENTS, TREES
 from app.repositories import classifier_repository, user_repository
-from app.routes.pagination import PageParams, page_params
-from app.services import audit, field_quality
+from app.modules.activity_logs import audit
+from app.services import field_quality
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin: overview"])
 
@@ -165,15 +165,3 @@ def dashboard(request: Request, db: Database = Depends(get_db), _: dict[str, Any
         "model": _model_section(db, getattr(request.app.state, "ai", None)),
         "recentActivity": [audit.view(e) for e in recent],
     }
-
-
-@router.get("/activity")
-def activity(
-    action: str | None = Query(default=None, max_length=40, pattern=r"^[a-z_.]+$"),
-    actor: str | None = Query(default=None, max_length=100),
-    paging: PageParams = Depends(page_params),
-    db: Database = Depends(get_db),
-    _: dict[str, Any] = Depends(require_admin),
-) -> dict[str, Any]:
-    entries, total = audit.page(db, action, actor, paging.skip, paging.page_size)
-    return paging.response([audit.view(e) for e in entries], total)

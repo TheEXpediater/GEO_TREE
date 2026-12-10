@@ -21,9 +21,9 @@ from typing import Any
 
 from pymongo import MongoClient
 
-from app.auth import roles
-from app.auth.security import hash_password
-from app.config import load_settings
+from app.core.auth import roles
+from app.core.auth.security import hash_password
+from app.core.config import load_settings
 from app.database.mongo import USERS
 
 ACCOUNTS = (

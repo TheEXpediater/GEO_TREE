@@ -13,6 +13,7 @@ import com.geotree.app.data.model.TreeDetails
 import com.geotree.app.data.model.TreeDraft
 import com.geotree.app.data.model.TreeDraftValidator
 import com.geotree.app.data.repository.CreateTreeResult
+import com.geotree.app.data.repository.LocalDuplicate
 import com.geotree.app.data.repository.TreeRepository
 import java.io.File
 import kotlinx.coroutines.Job
@@ -118,10 +119,21 @@ class TagTreeViewModel(
         codeCheckJob = viewModelScope.launch {
             delay(300)
             val code = TreeCode.normalize(raw)
-            if (code.isNotEmpty() && repository.isTreeCodeTaken(code)) {
-                _state.update { it.copy(treeCodeError = "$code is already registered on this device.") }
-            }
+            if (code.isEmpty()) return@launch
+            val fix = (state.value.location as? LocationState.Ready)?.fix
+            val duplicate = repository.findLocalDuplicate(code, fix?.latitude, fix?.longitude)
+            if (duplicate != null) _state.update { it.copy(treeCodeError = duplicateMessage(code, duplicate)) }
         }
+    }
+
+    /** The same wording the backend uses, so an offline warning and a sync rejection agree. */
+    private fun duplicateMessage(code: String, duplicate: LocalDuplicate): String = when (duplicate) {
+        LocalDuplicate.RECORD ->
+            "$code and this exact location are already registered on this device. " +
+                "Edit the Tree ID or the GPS coordinates before saving."
+        LocalDuplicate.TREE_ID ->
+            "$code is already registered on this device at another location. " +
+                "Enter a different Tree ID before saving."
     }
 
     // ---- Location ----
@@ -205,9 +217,13 @@ class TagTreeViewModel(
                     onTreeSaved()
                 }
                 is CreateTreeResult.DuplicateTreeCode -> _state.update {
+                    // Nothing is saved; the entered code, photo, location and details stay on screen.
                     it.copy(
                         saving = false,
-                        treeCodeError = "${result.treeCode} is already registered on this device.",
+                        treeCodeError = duplicateMessage(
+                            result.treeCode,
+                            if (result.sameLocation) LocalDuplicate.RECORD else LocalDuplicate.TREE_ID,
+                        ),
                         attention = attention(TagTreeField.TREE_CODE),
                     )
                 }

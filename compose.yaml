@@ -51,6 +51,9 @@ services:
       # APK) and private storage for uploaded dataset archives (validated and staged only).
       RELEASE_SIGNER_SHA256: "071b9904d58bd907b6bfb5520555d55f31f29b2b7436b3218067d827efe43321"
       DATASET_ARCHIVE_DIR: /app/datasets/archives
+      # Module 3.4.12: complete VANE backup archives live on this host-mounted folder so they
+      # survive backend container recreation and can be copied to external storage.
+      BACKUP_DIR: /app/backups
       LOCAL_MODEL_CONSOLE_ENABLED: "true"
       LOCAL_MODEL_CONSOLE_DATABASE: geo_tree_model_console
       LOCAL_MODEL_CONSOLE_DATA_DIR: /app/local_console_data
@@ -78,6 +81,8 @@ services:
       # Uploaded classifier dataset archives under review (Mobile Settings > Dataset).
       - geo_tree_dataset_archives:/app/datasets
       - geo_tree_model_console_data:/app/local_console_data
+      # Host folder (gitignored): Super Admin backup archives, never inside the upload volume.
+      - ./.vane_backups:/app/backups
 
   apk-builder:
     build:

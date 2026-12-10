@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -42,24 +43,22 @@ describe("Super Admin-only web areas", () => {
     expect(screen.queryByText("New account")).not.toBeInTheDocument();
   });
 
-  it("shows Access Restricted instead of APK Settings for a normal Admin", () => {
-    render(
-      <MemoryRouter initialEntries={["/mobile"]}>
-        <App />
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole("heading", { name: "Access Restricted" })).toBeInTheDocument();
-    expect(screen.queryByText("APK releases")).not.toBeInTheDocument();
-  });
-
-  it("shows Access Restricted for the Models & Training tab and hides retraining", () => {
-    render(
-      <MemoryRouter initialEntries={["/ai-model?tab=models"]}>
-        <App />
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole("heading", { name: "Access Restricted" })).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Models & Training" })).not.toBeInTheDocument();
+  it("retires the classifier, training, and model-management URLs", async () => {
+    auth.role = "SUPER_ADMIN";
+    for (const path of ["/ai-model", "/ai-model?tab=models", "/classifiers", "/classifiers/leaf", "/models"]) {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const { unmount } = render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={[path]}>
+            <App />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByRole("heading", { name: "VANE Dashboard" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Models & Training" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Prepare APK/ })).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("hides privileged navigation from a normal Admin and shows it to a Super Admin", () => {
@@ -71,8 +70,9 @@ describe("Super Admin-only web areas", () => {
       </MemoryRouter>,
     );
     expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "APK Settings" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "AI Model" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "AI Model" })).not.toBeInTheDocument();
     unmount();
 
     auth.role = "SUPER_ADMIN";
@@ -84,6 +84,8 @@ describe("Super Admin-only web areas", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("link", { name: "Users" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "APK Settings" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "APK Settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "AI Model" })).not.toBeInTheDocument();
   });
 });

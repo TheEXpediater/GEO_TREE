@@ -141,10 +141,29 @@ class SyncEngineTest {
         assertEquals(1, outcome.rejected)
         val local = dao.getById(mine.id)!!
         assertEquals(SyncStatus.FAILED, local.syncStatus)
-        assertTrue(local.lastSyncError!!.contains("Tree Code"))
+        assertTrue(local.lastSyncError!!.contains("already registered"))
         // The other device's tree cannot be applied while our local tree holds the code.
         assertEquals("GEO-TAM-003", outcome.blockedTreeCode)
         assertEquals(0L, preferences.lastPulledServerVersion())
+        // The rejected record and its photo are kept locally for the user to correct.
+        assertEquals("GEO-TAM-003", local.treeCode)
+        assertEquals(image.absolutePath, local.localImagePath)
+    }
+
+    @Test
+    fun `exact duplicate rejected by the server stays local and unsynchronized`() = runTest {
+        // Same Tree Code and exactly the same GPS pair as a record already on the server.
+        server.addRemoteTree("uuid-other-device", "GEO-TAM-009", latitude = 15.1449, longitude = 120.5887)
+        val mine = createTree("GEO-TAM-009")
+
+        val outcome = engine.sync() as SyncOutcome.Completed
+
+        assertEquals(1, outcome.rejected)
+        val local = dao.getById(mine.id)!!
+        assertEquals(SyncStatus.FAILED, local.syncStatus)
+        assertTrue(local.lastSyncError!!.contains("already registered"))
+        assertEquals("GEO-TAM-009", local.treeCode)
+        assertEquals(15.1449, local.latitude, 0.0)
     }
 
     @Test

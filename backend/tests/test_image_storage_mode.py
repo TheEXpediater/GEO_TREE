@@ -7,7 +7,7 @@ from collections.abc import Iterator
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, load_settings
+from app.core.config import Settings, load_settings
 from app.main import create_app
 from app.services.image_storage import IMAGE_STORAGE_HEADER
 from tests.conftest import tree_payload

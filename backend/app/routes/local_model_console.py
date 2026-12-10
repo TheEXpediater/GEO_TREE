@@ -8,8 +8,8 @@ from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import require_admin, require_super_admin
-from app.errors import ApiError
+from app.core.auth.dependencies import require_admin, require_super_admin
+from app.core.errors import ApiError
 
 router = APIRouter(prefix="/api/v1/local-model-console", tags=["local model console"], dependencies=[Depends(require_admin)])
 
@@ -118,7 +118,7 @@ def cancel_run(run_id: str, console: Any = Depends(_console), _: Any = Depends(r
 
 
 @router.get("/models")
-def models(console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
+def models(console: Any = Depends(_console)) -> dict[str, Any]:
     return console.models()
 
 
@@ -164,17 +164,17 @@ def download_apk(build_id: str, console: Any = Depends(_console), _: Any = Depen
 
 
 @router.get("/releases")
-def releases(console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> dict[str, Any]:
+def releases(console: Any = Depends(_console)) -> dict[str, Any]:
     return console.list_releases()
 
 
 @router.get("/releases/{release_id}/download")
-def download_release(release_id: str, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> FileResponse:
+def download_release(release_id: str, console: Any = Depends(_console)) -> FileResponse:
     path, media_type = console.release_file(release_id)
     return FileResponse(path, media_type=media_type, filename=path.name)
 
 
 @router.get("/releases/{release_id}/download-zip")
-def download_release_zip(release_id: str, console: Any = Depends(_console), _: Any = Depends(require_super_admin)) -> FileResponse:
+def download_release_zip(release_id: str, console: Any = Depends(_console)) -> FileResponse:
     path, media_type = console.release_file(release_id, archive=True)
     return FileResponse(path, media_type=media_type, filename=path.name)

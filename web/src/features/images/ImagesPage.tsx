@@ -100,7 +100,7 @@ export function ImagesPage() {
       <PageHeader
         eyebrow="Field data"
         title="Images"
-        description="Browse tree registration photos and read-only leaf assessment history. Classifier training images are managed under AI Model."
+        description="Browse tree registration photos and read-only leaf assessment history."
         actions={
           <Button variant="primary" icon={MapIcon} onClick={() => navigate(`/field-evidence/map?back=images${tab === "registration" ? "&type=registration" : tab === "evidence" ? "&type=assessment" : ""}`)}>
             View Map

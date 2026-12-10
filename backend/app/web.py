@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.errors import ApiError
+from app.core.errors import ApiError
 
 logger = logging.getLogger(__name__)
 

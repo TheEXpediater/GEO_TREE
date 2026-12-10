@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.auth import roles
+from app.core.auth import roles
 from app.main import create_app
 from app.services import apk_inspect, dataset_archive
 from scripts.record_model_evaluation import RecordError, record as record_evaluation
@@ -406,7 +406,7 @@ def test_registered_active_archive_drives_the_dataset_profile(mclient, admin, db
 
 
 def test_archive_storage_is_never_on_renders_ephemeral_disk(monkeypatch, tmp_path):
-    from app.config import load_settings
+    from app.core.config import load_settings
 
     for name in ("RENDER", "DATASET_ARCHIVE_DIR", "DATASET_ARCHIVE_PERSISTENT", "IMAGE_STORAGE"):
         monkeypatch.delenv(name, raising=False)

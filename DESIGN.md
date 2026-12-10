@@ -111,45 +111,42 @@ Purpose: the detailed workflow for dataset snapshots, training runs, evaluation,
 
 ### AI Models
 
-Purpose: a clean version-history view of all registered model versions.
+Purpose: a clean, read-only version history of all registered model versions.
 
-- Show all real model versions in a compact list or table.
-- Keep the screen focused on version identity, such as version, creation date, and a concise architecture/class-label descriptor when useful and available.
-- Do not show `active on server`, redundant active/bundled status, internal validation panels, training progress, or detailed metric cards here.
-- Detailed model evaluation and training information belongs in Models & Training.
+- Show all real model versions in a compact table with exactly these columns: **Model**, **APK Size**, **Bundled Model**, **Architecture**, **Status**.
+- Use a compact row identifier such as `Model v19`; the full application/build version may stay available internally for API matching but must not appear in the table.
+- Default to 10 rows per page with normal pagination; never discard older records.
+- Show an em dash when a value is unavailable. Never invent an APK size, architecture or status.
+- The tab is read-only for both Admin and Super Admin: no retraining, approval, classifier management, model upload or file replacement controls.
+- Do not show release dates, checksums, signing identity, raw technical identifiers, class labels, metrics or build progress here.
+- If a bundled/current model summary is shown, limit it to APK Size, Bundled Model, Architecture and Status.
 - Do not create a duplicate Datasets tab here or in Settings.
 
 ### App Release
 
-Purpose: select a supported model version and download the Android APK built with that model.
+Purpose: download the published Android APK and its ZIP package, including earlier releases kept for rollback.
 
-The screen should be immediately understandable:
+The screen is read-only:
 
-1. A clear heading such as **Android APK Release**.
-2. One prominent primary action: **Download APK** when a matching verified artifact is cached, or **Prepare APK** when it needs to be built.
-3. A compact model-version selector.
-4. Directly below the action/selector, a compact **Model included in this APK** value showing the selected version.
-5. A concise release detail row for app release version, APK size, creation date, and checksum only when available and relevant.
+1. A clear heading such as **APK releases**.
+2. The latest/baseline release with **Download APK** and, when available, **Download ZIP** as the primary actions.
+3. A concise detail row for the release: bundled model version, package name, version code, app version, APK size, checksum and signing identity only when available and relevant.
+4. A **Previous releases** list with APK/ZIP downloads for rollback.
+5. A clear empty state when no verified release has been published.
 
-States:
-
-- No compatible models: explain why no version is selectable.
-- Cached: show the selected model and enable download.
-- Cache miss/building: show progress and prevent duplicate actions.
-- Build failed: show a concise actionable error and a retry action.
-- Downloading: show that the download was initiated; do not claim completion before the browser confirms it.
-
-Selecting a different model must change the model actually packaged into the resulting APK. A cache hit is valid only when all build inputs match and the APK checksum is verified.
-
-Do not surface training metrics, internal validation notes, or a full model manifest in this screen.
+APK preparation, build configuration, model selection for builds, build progress and build confirmation dialogs are retired and must not be reintroduced. Both Admin and Super Admin may view and download releases; creating or changing release configuration remains Super Admin only where the existing settings endpoints still support it.
 
 ### Settings
 
-Settings should be intentionally small and useful.
+Settings is a single page at `/settings` (the old `/mobile` URL redirects here) with three tabs in this order:
 
-- Keep only settings that change a real preference or application behavior.
-- Remove the Datasets tab.
-- Do not mirror the AI Models version list or Models & Training analytics here.
+1. **Backup & Restore** — Super Admin only. Overview (last successful backup, total available, safe storage label, service status), **Create Backup**, paginated **Backup History** with Download/Restore/Delete, and a restore panel with archive selection or upload, validation report, explicit destructive confirmation and safety-backup notice. Show the Android synchronization warning verbatim: unsynchronized device-only records and photos are not in a central backup.
+2. **App Release** — visible to Admin and Super Admin; downloads only.
+3. **AI Models** — visible to Admin and Super Admin; read-only, 10-row paginated table with the five agreed fields.
+
+- Super Admin lands on Backup & Restore; Admin lands on App Release and must not see the backup tab even through a direct `?tab=backup` URL.
+- Authorization is enforced by the API, never by hiding a tab.
+- Remove the Datasets tab and do not reintroduce retired APK preparation or training controls.
 - Avoid empty cards, placeholder toggles, duplicate release information, and a nested scrolling menu.
 
 ## 7. Tables and data-dense screens
@@ -228,7 +225,9 @@ The design is complete when:
 - The Local Model Console is absent from user-facing navigation and routes, without breaking required image/training/model/release services.
 - Image upload and metadata changes do not launch training.
 - Tables scroll correctly and pagination stays below the scroll viewport.
-- App Release clearly selects a model and downloads an APK containing that exact model, using a verified persistent cache.
+- App Release downloads the published APK/ZIP and lists previous releases, with no build or model-selection controls.
+- AI Models shows a read-only, paginated compact table with exactly Model, APK Size, Bundled Model, Architecture and Status.
+- Settings has the three tabs in order and enforces Admin/Super Admin access in both navigation and API.
 - AI Models shows version history only, without duplicated training/validation content.
 - The Datasets settings tab is gone and no dataset records were deleted.
 - Settings/navigation work at narrow widths without unnecessary menu scrolling.

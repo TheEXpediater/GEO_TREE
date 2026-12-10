@@ -26,9 +26,9 @@ from pymongo.errors import PyMongoError
 if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.auth import roles
-from app.auth.security import hash_password
-from app.config import local_mongo_uri
+from app.core.auth import roles
+from app.core.auth.security import hash_password
+from app.core.config import local_mongo_uri
 from app.database.mongo import USERS
 from app.repositories import user_repository
 from app.schemas.admin import MIN_PASSWORD_LENGTH

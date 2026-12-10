@@ -37,9 +37,9 @@ if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
 from app.ai.service import AiService  # noqa: E402
-from app.errors import ApiError  # noqa: E402
+from app.core.errors import ApiError  # noqa: E402
 from app.repositories import ai_repository, classifier_repository  # noqa: E402
-from app.services import audit  # noqa: E402
+from app.modules.activity_logs import audit  # noqa: E402
 
 logger = logging.getLogger("add_classifier_images")
 BATCH = 50  # AiSettings.max_files_per_upload

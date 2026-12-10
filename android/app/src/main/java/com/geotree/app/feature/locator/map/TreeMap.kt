@@ -26,10 +26,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.geotree.app.core.database.MapTreeRecord
 import com.geotree.app.core.database.SyncStatus
-import com.geotree.app.core.database.TreeEntity
 import com.geotree.app.core.design.GeoColors
 import com.geotree.app.core.location.GpsFix
+import com.geotree.app.feature.locator.category
 import com.geotree.app.feature.navigation.GeoPoint
 import kotlin.math.hypot
 import kotlinx.coroutines.delay
@@ -85,7 +86,10 @@ sealed interface CameraCommand {
 @Composable
 fun TreeMap(
     styleJson: String,
-    trees: List<TreeEntity>,
+    /** Trees that passed the map filters, each with its latest valid assessment. */
+    trees: List<MapTreeRecord>,
+    /** Admin-configured marker colours per condition (cached locally, defaults until loaded). */
+    colors: ConditionColors,
     selectedTreeId: String?,
     destinationTreeId: String?,
     route: List<GeoPoint>?,
@@ -157,7 +161,10 @@ fun TreeMap(
             m.addOnMapClickListener { point ->
                 val screen = m.projection.toScreenLocation(point)
                 val slop = with(density) { 22.dp.toPx() }
-                val hit = m.queryRenderedFeatures(RectF(screen.x - slop, screen.y - slop, screen.x + slop, screen.y + slop), TREE_LAYER)
+                val hit = m.queryRenderedFeatures(
+                    RectF(screen.x - slop, screen.y - slop, screen.x + slop, screen.y + slop),
+                    *TREE_LAYER_IDS,
+                )
                 val id = hit.firstOrNull()?.getStringProperty("id")
                 if (id != null) latestTreeClick(id) else latestMapClick()
                 true
@@ -216,15 +223,32 @@ fun TreeMap(
     LaunchedEffect(style, trees, selectedTreeId, destinationTreeId) {
         val s = style ?: return@LaunchedEffect
         // Selected and destination markers last so they render on top.
-        val features = trees.sortedBy { (it.id == selectedTreeId) || (it.id == destinationTreeId) }.map { tree ->
-            Feature.fromGeometry(Point.fromLngLat(tree.longitude, tree.latitude)).apply {
-                addStringProperty("id", tree.id)
-                addStringProperty("sync", tree.syncStatus.name)
-                addBooleanProperty("selected", tree.id == selectedTreeId)
-                addBooleanProperty("destination", tree.id == destinationTreeId)
+        val features = trees
+            .sortedBy { (it.tree.id == selectedTreeId) || (it.tree.id == destinationTreeId) }
+            .map { record ->
+                val tree = record.tree
+                Feature.fromGeometry(Point.fromLngLat(tree.longitude, tree.latitude)).apply {
+                    addStringProperty("id", tree.id)
+                    addStringProperty("sync", tree.syncStatus.name)
+                    // The marker layer is chosen by this derived category; users never assign it.
+                    addStringProperty("category", record.category.key)
+                    addBooleanProperty("selected", tree.id == selectedTreeId)
+                    addBooleanProperty("destination", tree.id == destinationTreeId)
+                }
             }
-        }
         s.getSourceAs<GeoJsonSource>(TREE_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(features))
+    }
+
+    // Admin colour changes repaint the existing layers: no marker disappears and no geometry changes.
+    LaunchedEffect(style, colors) {
+        val s = style ?: return@LaunchedEffect
+        for (category in MapCategory.entries) {
+            val swatch = colors[category]
+            s.getLayerAs<CircleLayer>(conditionLayerId(category))?.setProperties(
+                PropertyFactory.circleColor(swatch.fillArgb),
+                PropertyFactory.circleStrokeColor(swatch.outlineArgb),
+            )
+        }
     }
 
     LaunchedEffect(style, route) {
@@ -350,30 +374,49 @@ private fun installLayers(style: Style, chevron: Bitmap) {
             PropertyFactory.circleStrokeOpacity(0.7f),
         ).withFilter(isDestination),
     )
+    // The destination gets a red ring around its normal marker; its fill stays the condition colour.
     style.addLayer(
-        CircleLayer(TREE_LAYER, TREE_SOURCE).withProperties(
-            PropertyFactory.circleRadius(
-                Expression.switchCase(isDestination, Expression.literal(13f), isSelected, Expression.literal(12f), Expression.literal(9f)),
+        CircleLayer(DESTINATION_RING_LAYER, TREE_SOURCE).withProperties(
+            PropertyFactory.circleRadius(14f),
+            PropertyFactory.circleColor(android.graphics.Color.TRANSPARENT),
+            PropertyFactory.circleStrokeColor(ROUTE_COLOR),
+            PropertyFactory.circleStrokeWidth(2.5f),
+        ).withFilter(isDestination),
+    )
+    // One layer per condition: the fill is the Admin colour, the ring keeps it visible on any tile.
+    for (category in MapCategory.entries) {
+        style.addLayer(conditionLayer(category, isDestination, isSelected))
+    }
+    // Sync state is an outer ring, so it never overrides the classification colour.
+    style.addLayer(
+        CircleLayer(SYNC_PENDING_LAYER, TREE_SOURCE).withProperties(
+            PropertyFactory.circleRadius(14f),
+            PropertyFactory.circleColor(android.graphics.Color.TRANSPARENT),
+            PropertyFactory.circleStrokeColor(GeoColors.GpsAmber.toArgb()),
+            PropertyFactory.circleStrokeWidth(2f),
+        ).withFilter(
+            Expression.all(
+                Expression.neq(Expression.get("sync"), Expression.literal(SyncStatus.SYNCED.name)),
+                Expression.neq(Expression.get("sync"), Expression.literal(SyncStatus.FAILED.name)),
             ),
-            // Trees are green; the destination is red. Sync state shows as a thin ring, not a new fill colour.
-            PropertyFactory.circleColor(
-                Expression.switchCase(
-                    isDestination, Expression.color(ROUTE_COLOR),
-                    Expression.eq(Expression.get("sync"), Expression.literal(SyncStatus.SYNCED.name)), Expression.color(GeoColors.Forest.toArgb()),
-                    Expression.color(GeoColors.Moss.toArgb()),
-                ),
-            ),
-            PropertyFactory.circleStrokeColor(
-                Expression.switchCase(
-                    isDestination, Expression.color(android.graphics.Color.WHITE),
-                    isSelected, Expression.color(GeoColors.Clay.toArgb()),
-                    Expression.eq(Expression.get("sync"), Expression.literal(SyncStatus.FAILED.name)), Expression.color(GeoColors.Error.toArgb()),
-                    Expression.eq(Expression.get("sync"), Expression.literal(SyncStatus.SYNCED.name)), Expression.color(android.graphics.Color.WHITE),
-                    Expression.color(GeoColors.GpsAmber.toArgb()),
-                ),
-            ),
-            PropertyFactory.circleStrokeWidth(3f),
         ),
+    )
+    style.addLayer(
+        CircleLayer(SYNC_FAILED_LAYER, TREE_SOURCE).withProperties(
+            PropertyFactory.circleRadius(14f),
+            PropertyFactory.circleColor(android.graphics.Color.TRANSPARENT),
+            PropertyFactory.circleStrokeColor(GeoColors.Error.toArgb()),
+            PropertyFactory.circleStrokeWidth(2f),
+        ).withFilter(Expression.eq(Expression.get("sync"), Expression.literal(SyncStatus.FAILED.name))),
+    )
+    // Selection is a separate clay ring as well: the marker keeps its own condition fill.
+    style.addLayer(
+        CircleLayer(SELECTED_RING_LAYER, TREE_SOURCE).withProperties(
+            PropertyFactory.circleRadius(15f),
+            PropertyFactory.circleColor(android.graphics.Color.TRANSPARENT),
+            PropertyFactory.circleStrokeColor(GeoColors.Clay.toArgb()),
+            PropertyFactory.circleStrokeWidth(2.5f),
+        ).withFilter(isSelected),
     )
     // Without a compass heading the position is a dot; with one it is a chevron pointing where the
     // phone faces (rotation is relative to map north, so it stays correct in Heading Up too).
@@ -396,6 +439,25 @@ private fun installLayers(style: Style, chevron: Bitmap) {
     )
 }
 
+private fun conditionLayerId(category: MapCategory): String = "$TREE_LAYER_PREFIX-${category.key}"
+
+/** One circle layer per category, so each marker's fill is exactly its condition colour. */
+private fun conditionLayer(category: MapCategory, isDestination: Expression, isSelected: Expression): CircleLayer {
+    val swatch = ConditionColors.DEFAULT[category]
+    return CircleLayer(conditionLayerId(category), TREE_SOURCE).withProperties(
+        PropertyFactory.circleRadius(
+            Expression.switchCase(
+                isDestination, Expression.literal(13f),
+                isSelected, Expression.literal(12f),
+                Expression.literal(9f),
+            ),
+        ),
+        PropertyFactory.circleColor(swatch.fillArgb),
+        PropertyFactory.circleStrokeColor(swatch.outlineArgb),
+        PropertyFactory.circleStrokeWidth(3f),
+    ).withFilter(Expression.eq(Expression.get("category"), Expression.literal(category.key)))
+}
+
 /** Sizes the halo to the reported GPS accuracy by projecting a point [accuracy] meters north. */
 private fun updateAccuracyHalo(map: MapLibreMap, style: Style, fix: GpsFix?, density: Float) {
     val layer = style.getLayerAs<CircleLayer>(DEVICE_HALO_LAYER) ?: return
@@ -410,8 +472,12 @@ private fun distance(a: PointF, b: PointF): Float = hypot(a.x - b.x, a.y - b.y)
 
 private const val FIT_SETTLE_MILLIS = 250L
 private const val TREE_SOURCE = "geo-trees"
-private const val TREE_LAYER = "geo-trees-circles"
+private const val TREE_LAYER_PREFIX = "geo-trees-category"
 private const val DESTINATION_HALO_LAYER = "geo-destination-halo"
+private const val DESTINATION_RING_LAYER = "geo-destination-ring"
+private const val SYNC_PENDING_LAYER = "geo-trees-sync-pending"
+private const val SYNC_FAILED_LAYER = "geo-trees-sync-failed"
+private const val SELECTED_RING_LAYER = "geo-trees-selected"
 private const val DEVICE_SOURCE = "geo-device"
 private const val DEVICE_HALO_LAYER = "geo-device-halo"
 private const val DEVICE_DOT_LAYER = "geo-device-dot"
@@ -421,6 +487,8 @@ private const val HEADING_UP_EASE_MILLIS = 180
 private const val ROUTE_SOURCE = "geo-route"
 private const val ROUTE_CASING_LAYER = "geo-route-casing"
 private const val ROUTE_LAYER = "geo-route-line"
+/** Every condition layer, so a marker tap works regardless of the category. */
+private val TREE_LAYER_IDS: Array<String> = MapCategory.entries.map(::conditionLayerId).toTypedArray()
 private val DEVICE_COLOR = android.graphics.Color.rgb(0x2B, 0x6C, 0xB0)
 private val ROUTE_COLOR = android.graphics.Color.rgb(0xD6, 0x2F, 0x26)
 private val ROUTE_CASING_COLOR = android.graphics.Color.rgb(0x6E, 0x14, 0x10)

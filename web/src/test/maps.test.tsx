@@ -68,6 +68,7 @@ function defaultResponder(url: URL) {
   if (url.pathname === "/api/v1/admin/map/trees") return { body: TREES };
   if (url.pathname === "/api/v1/admin/map/evidence") return { body: EVIDENCE };
   if (url.pathname === "/api/v1/admin/tags") return { body: { items: [] } };
+  if (url.pathname === "/api/v1/condition-styles") return { body: { items: [], palette: [] } };
   if (url.pathname === "/api/v1/admin/trees") return { body: { items: [], total: 0, page: 1, pageSize: 25 } };
   if (url.pathname === "/api/v1/admin/assessments") return { body: { items: [], total: 0, page: 1, pageSize: 25 } };
   if (url.pathname === "/api/v1/admin/assessments/facets") return { body: { statuses: [], classNames: [] } };

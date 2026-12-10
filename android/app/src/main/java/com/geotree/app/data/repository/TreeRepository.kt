@@ -1,6 +1,7 @@
 package com.geotree.app.data.repository
 
 import android.database.sqlite.SQLiteConstraintException
+import com.geotree.app.core.database.MapTreeRecord
 import com.geotree.app.core.database.SyncStatus
 import com.geotree.app.core.database.TreeDao
 import com.geotree.app.core.database.TreeEntity
@@ -18,7 +19,19 @@ import kotlinx.coroutines.flow.map
 sealed interface CreateTreeResult {
     data class Created(val tree: TreeEntity) : CreateTreeResult
     data class Invalid(val errors: Set<DraftError>) : CreateTreeResult
-    data class DuplicateTreeCode(val treeCode: String) : CreateTreeResult
+    /** [sameLocation] is true when this device already holds the same Tree ID at the same GPS pair. */
+    data class DuplicateTreeCode(val treeCode: String, val sameLocation: Boolean = false) : CreateTreeResult
+}
+
+/**
+ * Why Room already holds a Tree ID, mirroring the backend duplicate rules of section 3.4.10.
+ */
+enum class LocalDuplicate {
+    /** Same Tree ID and the exact same coordinate pair: this tree record already exists. */
+    RECORD,
+
+    /** The Tree ID belongs to another record at different coordinates. */
+    TREE_ID,
 }
 
 sealed interface RenameResult {
@@ -46,6 +59,9 @@ class TreeRepository(
 ) {
     fun observeTrees(): Flow<List<TreeEntity>> = dao.observeAll()
 
+    /** Active trees with their latest valid leaf assessment, for the map's marker colours and filters. */
+    fun observeMapTrees(): Flow<List<MapTreeRecord>> = dao.observeMapTrees()
+
     fun observeTree(id: String): Flow<TreeEntity?> = dao.observeById(id)
 
     fun observeSyncCounts(): Flow<SyncCounts> = dao.observeStatusCounts().map { rows ->
@@ -60,7 +76,17 @@ class TreeRepository(
 
     suspend fun treeCount(): Int = dao.count()
 
-    suspend fun isTreeCodeTaken(rawCode: String): Boolean = dao.getByTreeCode(TreeCode.normalize(rawCode)) != null
+    /**
+     * Immediate offline duplicate feedback from Room. Coordinates are compared as the exact stored
+     * pair (no proximity radius, no rounding), the same rule the server applies; the server stays
+     * authoritative when the record synchronizes.
+     */
+    suspend fun findLocalDuplicate(rawCode: String, latitude: Double?, longitude: Double?): LocalDuplicate? {
+        val holder = dao.getByTreeCode(TreeCode.normalize(rawCode)) ?: return null
+        val sameLocation = latitude != null && longitude != null &&
+            holder.latitude == latitude && holder.longitude == longitude
+        return if (sameLocation) LocalDuplicate.RECORD else LocalDuplicate.TREE_ID
+    }
 
     /** validate → Room insert as PENDING → local success. Never calls the network. */
     suspend fun createTree(draft: TreeDraft): CreateTreeResult {
@@ -68,7 +94,10 @@ class TreeRepository(
         if (!validation.isValid) return CreateTreeResult.Invalid(validation.errors)
         val fix = requireNotNull(draft.fix)
         val code = TreeCode.normalize(draft.treeCode)
-        if (dao.getByTreeCode(code) != null) return CreateTreeResult.DuplicateTreeCode(code)
+        val duplicate = findLocalDuplicate(code, fix.latitude, fix.longitude)
+        if (duplicate != null) {
+            return CreateTreeResult.DuplicateTreeCode(code, sameLocation = duplicate == LocalDuplicate.RECORD)
+        }
 
         val now = clock()
         val tree = TreeEntity(

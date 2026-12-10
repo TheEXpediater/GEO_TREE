@@ -11,9 +11,9 @@ from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.dependencies import get_ai_service, require_admin, require_super_admin
+from app.core.auth.dependencies import get_ai_service, require_admin, require_super_admin
 from app.schemas.ai import ClassifierCreate, ClassifierUpdate
-from app.services import audit
+from app.modules.activity_logs import audit
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin: classifiers"], dependencies=[Depends(require_admin)])
 

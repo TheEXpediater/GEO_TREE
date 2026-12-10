@@ -32,7 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from pymongo.database import Database  # noqa: E402
 
 from app.database.mongo import DATASET_ARCHIVES  # noqa: E402
-from app.services import audit, dataset_archive, mobile_profile  # noqa: E402
+from app.modules.activity_logs import audit  # noqa: E402
+from app.services import dataset_archive, mobile_profile  # noqa: E402
 
 ACTOR = {"email": "register_dataset_archive.py", "role": "SYSTEM"}
 
@@ -100,7 +101,7 @@ def main() -> int:
     parser.add_argument("--confirm", action="store_true", help="required: actually copy and write")
     args = parser.parse_args()
 
-    from app.config import load_settings
+    from app.core.config import load_settings
     from app.database.mongo import create_client
 
     settings = load_settings()

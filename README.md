@@ -20,7 +20,7 @@ Android field-management app for registering, geotagging, locating and navigatin
 ## Render + Atlas production and web Mobile Settings (2026-10-24)
 
 - **Hosting:** production stays on the Render API `https://geo-tree.onrender.com` with MongoDB Atlas (section 12). The Hostinger VPS expired (unreachable on 2026-10-24) and is not used. Release builds default to Render; Gradle refuses local, non-HTTPS and retired Hostinger hosts for a release.
-- **Web admin → Mobile Settings** (`/mobile`): the APK `/download` serves (read from the file itself: package, version, size, SHA-256, signing certificate, bundled model and its checksums), release checks, a release history that starts at the first registration (a baseline's original date is stored as unknown), the download link and its QR code, the AI model profile (server model and APK model shown separately; every metric labelled with its evaluation type and sample count) and the dataset profile with private archive upload and validation. API: `/api/v1/admin/mobile/*` (Admin read, Super Admin registers releases). See "Mobile Settings operations" in section 12.
+- **Web admin → Settings → App Release** (formerly Mobile Settings at `/mobile`, which now redirects): the APK `/download` serves (read from the file itself: package, version, size, SHA-256, signing certificate, bundled model and its checksums), release checks, a release history that starts at the first registration (a baseline's original date is stored as unknown), the download link and its QR code, the AI model profile (server model and APK model shown separately; every metric labelled with its evaluation type and sample count) and the dataset profile with private archive upload and validation. API: `/api/v1/admin/mobile/*` (Admin read, Super Admin registers releases). See "Mobile Settings operations" in section 12.
 - **Not yet available on Render:** the deployed Render service predates Mobile Settings (not pushed), does not build the web admin, and has no durable place for the APK or dataset archives, so `/download` answers 404 there. The existing printed QR still encodes `https://geotree.museuma7k9x3.tech/download` (the expired VPS).
 
 ## Dataset v3, Powdery Mildew and the Render API (0.8.0)
@@ -377,7 +377,7 @@ GPS quality thresholds (`core/location/GpsAccuracyPolicy.kt`): ≤ 5 m **Good**,
 After one successful sign-in, the session is stored in DataStore and the app is a complete offline field tool.
 
 **Session (0.3.2).** You sign in once per 7-day session.
-- **Storage:** `SessionStore` (DataStore) keeps the access token, email and server-issued expiry. The backend's lifetime is `jwt_expire_minutes = 7 days` in `backend/app/config.py`.
+- **Storage:** `SessionStore` (DataStore) keeps the access token, email and server-issued expiry. The backend's lifetime is `jwt_expire_minutes = 7 days` in `backend/app/core/config.py`.
 - **Startup:** routing reads only the stored session; the server is never contacted.
   - No session → Login.
   - Valid session → Dashboard. This holds after closing, force-stopping or rebooting, and with Wi-Fi, mobile data and the backend all off.
@@ -431,7 +431,7 @@ After reconnecting, WorkManager synced both trees, with images, without duplicat
 
 **Prototype conflict policy**
 - The same UUID sent again is a no-op (`unchanged`) unless its `updated_at` is newer. That makes sync idempotent and ignores stale writes.
-- A different UUID with an existing Tree Code gets **409 `TREE_CODE_CONFLICT`**. The local tree becomes `FAILED` with an explanation, and Tree Detail offers **Change code**.
+- A different UUID with an existing Tree Code is rejected by the tree record validation module (section 3.4.10 of the module map): **409 `DUPLICATE_TREE_RECORD`** when the latitude/longitude pair also matches, otherwise **409 `DUPLICATE_TREE_ID`**. Nothing is overwritten; the local tree becomes `FAILED` with an explanation, and Tree Detail offers **Change code**.
 - Every accepted change gets a new server-side monotonic `server_version`. Device clocks are never used as the sync cursor.
 - A pending local edit that is newer than the server copy is not overwritten by a pull.
 
@@ -802,7 +802,7 @@ Local Docker: classifier import, DINOv2 features, training, ONNX export, full te
 - **Smoke test (2026-10-20, local, Render mode):** the API ran from a virtualenv with only `requirements.txt` (no NumPy/Pillow/PyTorch), `RENDER=true`, `ENVIRONMENT=production`, against a throwaway database: health (`ai: disabled`, `imageStorage: disabled`), sign-in, wrong-password and missing-token refusals, tree sync, photo uploads acknowledged without bytes, assessment sync plus idempotent resend, change feeds, AI routes `503`; after a restart all records were still there exactly once. The throwaway database was then dropped.
 - **Android:** client APKs are built with `-Pgeotree.baseUrl=https://geo-tree.onrender.com` (release builds are HTTPS-only). Development builds keep `http://10.0.2.2:8000` (emulator), `http://localhost:8000` (host) and the in-app server setting for a phone on the LAN.
 
-### Mobile Settings operations
+### Settings operations (App Release)
 
 | | Local Docker (`compose.yaml`) | Render (`render.yaml`) |
 |---|---|---|
@@ -811,7 +811,7 @@ Local Docker: classifier import, DINOv2 features, training, ONNX export, full te
 | Download URL / QR (`DOWNLOAD_PUBLIC_URL`) | not set | not set until a verified download route exists |
 | Dataset archives (`DATASET_ARCHIVE_DIR`) | named volume `geo_tree_dataset_archives` | disabled: ignored while `RENDER=true` (ephemeral disk) unless `DATASET_ARCHIVE_PERSISTENT=true` marks a real persistent disk |
 
-- **Register a release** (once a download location serves the APK): Web admin → Mobile Settings → App release → *Register served APK* (Super Admin). Every value is read from the served file; registration is refused if the package, release (non-debuggable) build, signing certificate or bundled-model checksums are wrong, or if versionCode does not increase. The first record may be a **baseline** (an APK already served before tracking began; its original date stays unknown). Restoring an earlier recorded APK and registering it again is recorded as a rollback.
+- **Register a release** (once a download location serves the APK): Web admin → Settings → App Release → *Register served APK* (Super Admin). Every value is read from the served file; registration is refused if the package, release (non-debuggable) build, signing certificate or bundled-model checksums are wrong, or if versionCode does not increase. The first record may be a **baseline** (an APK already served before tracking began; its original date stays unknown). Restoring an earlier recorded APK and registering it again is recorded as a rollback.
 - **Record the source archive of the active dataset** (local Docker): `docker compose exec backend python scripts/register_dataset_archive.py --archive <path inside the container> --expect-sha256 82775506a025599e74ed5717ee09786f06446d90158d4c6e77ff36c3365239b7 --manifest <provenance manifest> --active --activated-at <when it was activated> [--confirm]` (dry run without `--confirm`; it validates exactly like a web upload, copies the archive into the archive store and verifies the copy's hash).
 - **Evaluations shown with the model:** `python scripts/record_model_evaluation.py --report evaluation_v3.json --head-sha256 <bundled head sha> --limitations "<honest limits>" [--confirm]` records the locked-test and cross-source results from the report file (its SHA-256 is stored).
 - **Web archive uploads** only validate and stage (path-traversal, symlink, encrypted-entry, size and compression-ratio guards; content signatures, and full decoding where Pillow is installed; label aliases with `Mold`/`Molds` → Powdery Mildew; duplicates and cross-label conflicts excluded for review; CSV manifest). They never change the training dataset or start training; activation stays the controlled `replace_classifier_dataset.py` procedure in section 11.
@@ -930,11 +930,13 @@ cd web; npm ci; npm run typecheck; npm test; npm run build; cd ..   # build outp
 
 | Role | Web administration | Android app |
 |---|---|---|
-| `SUPER_ADMIN` | everything, including account management (create/edit/suspend/reset and assign any role), APK settings/download, and model retraining | field work + admin screens |
-| `ADMIN` | trees, tags, images, classifiers/training images, assessments, analytics, activity; **no** account management, APK settings/download, or model retraining (the API answers 403 `SUPER_ADMIN_REQUIRED`) | field work + admin screens |
+| `SUPER_ADMIN` | everything, including account management (create/edit/suspend/reset and assign any role), Settings with Backup & Restore + App Release + AI Models, and model retraining | field work + admin screens |
+| `ADMIN` | trees, tags, images, classifiers/training images, assessments, analytics, activity, Settings → App Release downloads and read-only AI Models; **no** account management, Backup & Restore (403), or model retraining (the API answers 403 `SUPER_ADMIN_REQUIRED`) | field work + admin screens |
 | `FIELD_TESTER` | no access (every `/api/v1/admin/*` route answers 403) | field work only |
 
-The stable `/download` page and APK link stay public on purpose: a new phone installs GEO Tree before anyone has signed in. They serve only the published release files and never expose account or database data. Admin-facing APK management and release downloads require a Super Admin.
+The stable `/download` page and APK link stay public on purpose: a new phone installs GEO Tree before anyone has signed in. They serve only the published release files and never expose account or database data. Release downloads are available to Admin and Super Admin; release creation/configuration and every Backup & Restore operation remain Super Admin only. `/settings` has the three tabs Backup & Restore, App Release and AI Models; a Super Admin lands on Backup & Restore, an Admin on App Release.
+
+Backup archives contain the complete `geo_tree` database, tree and leaf-assessment photos, and runtime model assets. They are written to the gitignored host folder `.vane_backups` (`BACKUP_DIR=/app/backups`) and are managed from Settings → Backup & Restore. See `docs/backend/BACKUP_RESTORE_READINESS.md`.
 
 A user stored before roles existed is treated as a Field Tester. Nobody can change their own role or suspend themselves, and the last active Super Admin can never be demoted or suspended. The role and status are read from MongoDB on every request (a change applies at once); tokens carry `iat`, and a token issued before the account's `password_changed_at` is rejected.
 

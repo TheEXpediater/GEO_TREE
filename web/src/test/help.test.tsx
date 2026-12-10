@@ -15,7 +15,6 @@ import { HelpProvider, useHelp } from "@/features/help/HelpProvider";
 import { getPageGuide, PAGE_GUIDES, TOUR_STEPS } from "@/features/help/helpContent";
 import { onboardingKey, readOnboardingState, skipForSession, wasSkippedThisSession, writeOnboardingState } from "@/features/help/onboardingStorage";
 import { AppShell } from "@/layouts/AppShell";
-import { App } from "@/App";
 
 function TourControls() {
   const { startTour } = useHelp();
@@ -28,7 +27,6 @@ function TourTarget({ include = true }: { include?: boolean }) {
     : location.pathname === "/trees" ? "tree-records"
     : location.pathname === "/trees/map" ? "tree-map"
     : location.pathname === "/assessments" ? "assessments"
-    : location.pathname === "/ai-model" ? new URLSearchParams(location.search).get("tab") === "models" ? "models" : "classifiers"
     : location.pathname === "/mobile" ? "mobile-settings"
     : location.pathname === "/users" ? "users" : "activity";
   return <main>{include ? <div data-tour={route}>Live target</div> : null}<ContextualHelp /><TourControls /><Link to="/help">Help Center</Link></main>;
@@ -45,31 +43,38 @@ afterEach(() => {
 });
 
 describe("help route registry", () => {
-  it("routes the removed Tags page to the protected not-found state", () => {
+  it("gives the restored Tags page a sidebar entry and a route", () => {
     auth.user = { email: "admin@example.test", displayName: "Admin", role: "ADMIN" };
-    render(<MemoryRouter initialEntries={["/tags"]}><App /></MemoryRouter>);
-    fireEvent.click(screen.getByRole("button", { name: "Skip for Now" }));
-    expect(screen.getByText("Page not found")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /^Tags$/ })).not.toBeInTheDocument();
+    render(
+      <MemoryRouter initialEntries={["/tags"]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="tags" element={<h1>Tags</h1>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: /^Tags$/ })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("heading", { name: "Tags" })).toBeInTheDocument();
   });
 
   it("maps every current and requested page to a page-specific guide", () => {
     const cases = [
       ["/", "dashboard"], ["/trees", "trees"], ["/trees/map", "tree-map"], ["/trees/abc", "tree-detail"],
       ["/field-evidence/map", "evidence-map"], ["/assessments", "assessments"], ["/images", "images"],
-      ["/classifiers", "classifiers"], ["/classifiers/class-1", "training-images"], ["/ai-model?tab=classifier", "classifiers"],
-      ["/ai-model?tab=models", "models"], ["/models", "models"], ["/mobile?tab=release", "mobile-release"],
+      ["/mobile?tab=release", "mobile-release"],
       ["/mobile?tab=model", "mobile-model"], ["/mobile?tab=dataset", "mobile-release"], ["/users", "users"], ["/activity", "activity"], ["/help", "help"],
     ] as const;
     for (const [url, expected] of cases) {
       const parsed = new URL(url, "https://vane.test");
       expect(getPageGuide({ pathname: parsed.pathname, search: parsed.search }).id).toBe(expected);
     }
-    expect(PAGE_GUIDES).toHaveLength(16);
+    expect(PAGE_GUIDES).toHaveLength(13);
+    for (const retired of ["classifiers", "training-images", "models"]) expect(PAGE_GUIDES.map((guide) => guide.id)).not.toContain(retired);
   });
 
   it("renders exactly one contextual help entry in the protected shell on every admin route", () => {
-    const paths = ["/", "/trees", "/trees/map", "/trees/abc", "/field-evidence/map", "/assessments", "/images", "/classifiers", "/classifiers/leaf", "/ai-model", "/ai-model?tab=models", "/mobile", "/mobile?tab=model", "/mobile?tab=dataset", "/users", "/activity", "/help"];
+    const paths = ["/", "/trees", "/trees/map", "/trees/abc", "/field-evidence/map", "/assessments", "/images", "/mobile", "/mobile?tab=model", "/mobile?tab=dataset", "/users", "/activity", "/help"];
     for (const path of paths) {
       const page = render(<MemoryRouter initialEntries={[path]}><Routes><Route path="*" element={<AppShell />} /></Routes></MemoryRouter>);
       fireEvent.click(screen.getByRole("button", { name: "Skip for Now" }));
@@ -86,7 +91,6 @@ describe("help route registry", () => {
   it("keeps map and detail matching order specific", () => {
     expect(getPageGuide({ pathname: "/trees/map", search: "" }).id).toBe("tree-map");
     expect(getPageGuide({ pathname: "/field-evidence/map", search: "" }).id).toBe("evidence-map");
-    expect(getPageGuide({ pathname: "/classifiers/leaf", search: "" }).id).toBe("training-images");
   });
 
   it("keeps Dashboard help focused on geo-tagging, leaf assessment, the locked model, and activity", () => {
@@ -179,11 +183,11 @@ describe("onboarding and contextual help", () => {
     expect(screen.queryByRole("dialog", { name: /Guided tour/ })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Help Center" }));
     expect(await screen.findByRole("heading", { name: "Help Center" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Search help guides"), { target: { value: "classifier" } });
-    expect(screen.getByRole("button", { name: /Classifiers/ })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Search help guides"), { target: { value: "leaf assessment" } });
+    expect(screen.getByRole("button", { name: /Leaf Assessments/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Tree Records/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Classifiers/ }));
-    expect(screen.getByRole("heading", { name: "Classifiers" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Leaf Assessments/ }));
+    expect(screen.getByRole("heading", { name: "Leaf Assessments" })).toBeInTheDocument();
   });
 
   it("finishes a tour only on Finish and exposes accessible contextual entry points", async () => {

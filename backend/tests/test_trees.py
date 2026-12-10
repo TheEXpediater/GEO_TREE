@@ -61,10 +61,22 @@ def test_stale_update_is_ignored(client, auth_headers):
 def test_duplicate_tree_code_with_different_uuid_is_409(client, auth_headers, db):
     first = tree_payload(tree_code="GEO-TAM-004")
     sync(client, auth_headers, first)
+    # Same Tree ID and the same coordinates: the exact record is being registered twice.
     response = sync(client, auth_headers, tree_payload(tree_code="geo-tam-004"))
     assert response.status_code == 409
     error = response.json()["error"]
-    assert error["code"] == "TREE_CODE_CONFLICT"
+    assert error["code"] == "DUPLICATE_TREE_RECORD"
+    assert error["details"]["existing_id"] == first["id"]
+    assert db.trees.count_documents({}) == 1
+
+
+def test_duplicate_tree_code_with_other_coordinates_is_409(client, auth_headers, db):
+    first = tree_payload(tree_code="GEO-TAM-004")
+    sync(client, auth_headers, first)
+    response = sync(client, auth_headers, tree_payload(tree_code="GEO-TAM-004", latitude=15.2000, longitude=120.6000))
+    assert response.status_code == 409
+    error = response.json()["error"]
+    assert error["code"] == "DUPLICATE_TREE_ID"
     assert error["details"]["existing_id"] == first["id"]
     assert db.trees.count_documents({}) == 1
 

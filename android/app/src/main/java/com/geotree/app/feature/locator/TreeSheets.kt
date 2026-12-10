@@ -1,7 +1,10 @@
 package com.geotree.app.feature.locator
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -26,25 +30,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.geotree.app.core.database.TreeEntity
+import com.geotree.app.core.database.AssessmentStatus
+import com.geotree.app.core.database.MapTreeRecord
 import com.geotree.app.core.design.Formatters
 import com.geotree.app.core.design.StatusPill
 import com.geotree.app.core.design.TreeImage
 import com.geotree.app.core.design.label
 import com.geotree.app.core.design.tone
+import com.geotree.app.feature.locator.map.ConditionColors
+import com.geotree.app.feature.locator.map.MapCategory
 import com.geotree.app.feature.navigation.NavigationFormat
 import com.geotree.app.feature.tagtree.CoordinateRow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TreeSummarySheet(
-    tree: TreeEntity,
+    record: MapTreeRecord,
+    colors: ConditionColors,
     distanceMeters: Double?,
     isDestination: Boolean,
     onDismiss: () -> Unit,
     onViewDetails: () -> Unit,
     onNavigate: () -> Unit,
 ) {
+    val tree = record.tree
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -59,6 +68,7 @@ fun TreeSummarySheet(
                     StatusPill(tree.syncStatus.label(), tree.syncStatus.tone(), Modifier.testTag("sheet_sync_status"))
                 }
             }
+            ConditionSummary(record, colors)
             CoordinateRow("Latitude", Formatters.latitude(tree.latitude), tag = "sheet_latitude")
             CoordinateRow("Longitude", Formatters.longitude(tree.longitude), tag = "sheet_longitude")
             CoordinateRow("Accuracy", Formatters.accuracy(tree.accuracyMeters), tag = "sheet_accuracy")
@@ -79,9 +89,47 @@ fun TreeSummarySheet(
     }
 }
 
+/** The late-assessment line: condition, uncertainty and the date of the assessment it came from. */
+@Composable
+private fun ConditionSummary(record: MapTreeRecord, colors: ConditionColors) {
+    val swatch = colors[record.category]
+    val uncertain = record.latestStatus == AssessmentStatus.UNCERTAIN
+    val label = when {
+        record.category == MapCategory.UNASSESSED -> "No assessment yet"
+        uncertain -> "${record.category.label} · uncertain"
+        else -> record.category.label
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().testTag("sheet_condition"),
+    ) {
+        Box(
+            Modifier
+                .size(16.dp)
+                .clip(CircleShape)
+                .background(swatch.fill)
+                .border(2.dp, swatch.outline, CircleShape),
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+        record.latestAssessmentAt?.let {
+            Text(Formatters.dateTime(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TreeListSheet(trees: List<TreeEntity>, onDismiss: () -> Unit, onSelect: (String) -> Unit) {
+fun TreeListSheet(
+    trees: List<MapTreeRecord>,
+    colors: ConditionColors,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Text(
             "Tagged trees (${trees.size})",
@@ -89,10 +137,12 @@ fun TreeListSheet(trees: List<TreeEntity>, onDismiss: () -> Unit, onSelect: (Str
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
         if (trees.isEmpty()) {
-            Text("No trees yet.", modifier = Modifier.padding(20.dp))
+            Text("No trees match the current filters.", modifier = Modifier.padding(20.dp))
         }
         LazyColumn(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
-            items(trees, key = { it.id }) { tree ->
+            items(trees, key = { it.tree.id }) { record ->
+                val tree = record.tree
+                val swatch = colors[record.category]
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -101,10 +151,17 @@ fun TreeListSheet(trees: List<TreeEntity>, onDismiss: () -> Unit, onSelect: (Str
                         .padding(horizontal = 20.dp, vertical = 12.dp)
                         .testTag("tree_row_${tree.treeCode}"),
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Box(
+                        Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(swatch.fill)
+                            .border(2.dp, swatch.outline, CircleShape),
+                    )
+                    Column(Modifier.weight(1f).padding(start = 10.dp)) {
                         Text(tree.treeCode, style = MaterialTheme.typography.titleSmall)
                         Text(
-                            Formatters.coordinatePair(tree.latitude, tree.longitude),
+                            "${record.category.label} · ${Formatters.coordinatePair(tree.latitude, tree.longitude)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

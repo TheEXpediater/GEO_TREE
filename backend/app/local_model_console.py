@@ -36,7 +36,7 @@ from app.ai.head import LinearHead, fit_head
 from app.ai.images import make_thumbnail, validate_image
 from app.ai.metrics import classification_metrics
 from app.ai.mobile import head_document
-from app.errors import ApiError
+from app.core.errors import ApiError
 from app.repositories import ai_repository
 
 logger = logging.getLogger(__name__)

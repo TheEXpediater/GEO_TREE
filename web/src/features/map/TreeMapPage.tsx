@@ -2,7 +2,7 @@ import { ChevronRight, MapPin, MapPinOff, ScanSearch, X, TreePine, Smartphone } 
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
-import { useMapTrees, useOfflineMap } from "@/api/hooks";
+import { useConditionStyles, useMapTrees, useOfflineMap } from "@/api/hooks";
 import type { MapTree, MapTreesResponse } from "@/api/types";
 import { AuthImage } from "@/components/AuthImage";
 import { AuthenticatedOfflineMap } from "@/components/map/AuthenticatedOfflineMap";
@@ -11,20 +11,32 @@ import { Badge, DataItem, ErrorState, PageHeader, Spinner } from "@/components/u
 import { IconButton } from "@/components/ui/Button";
 import { SearchInput } from "@/components/ui/Form";
 import { Segmented, Tabs } from "@/components/ui/Navigation";
+import { UNASSESSED_COLOR, UNASSESSED_LABEL, conditionColors, conditionKeyOf, type ConditionColors } from "@/lib/conditions";
 import { useSearchBox, useUrlState } from "@/lib/hooks";
 import { formatCoordinate, formatCount, formatDateTime, formatPercent } from "@/lib/format";
 
 import { AccuracyBadge } from "../trees/TreesPage";
 import { BackLink, MapLayout, MapLegend, MapOverlay, NoGpsNote } from "./MapParts";
 
-export function treeMarkers(trees: MapTree[]): MapMarker[] {
-  return trees.map((tree) => ({
-    id: tree.id,
-    lat: tree.latitude,
-    lng: tree.longitude,
-    variant: tree.archived ? "archived" : "tree",
-    title: tree.archived ? `${tree.treeCode} (archived)` : tree.treeCode,
-  }));
+/**
+ * Map markers coloured by the tree's latest leaf assessment. The category is derived from that
+ * assessment (never stored on the tree); an unrecognised class or no result is neutral grey.
+ * Archived trees keep their grey marker so archiving stays visually distinct.
+ */
+export function treeMarkers(trees: MapTree[], colors?: ConditionColors): MapMarker[] {
+  return trees.map((tree) => {
+    const key = conditionKeyOf(tree.latestAssessment?.className);
+    const swatch = tree.archived ? null : key && colors ? colors[key] : UNASSESSED_COLOR;
+    return {
+      id: tree.id,
+      lat: tree.latitude,
+      lng: tree.longitude,
+      variant: tree.archived ? "archived" : "tree",
+      title: tree.archived ? `${tree.treeCode} (archived)` : tree.treeCode,
+      color: swatch?.hex,
+      outline: swatch?.outline,
+    };
+  });
 }
 
 function TreeDetail({ tree, onClose }: { tree: MapTree; onClose: () => void }) {
@@ -115,7 +127,9 @@ export function TreeMapPage() {
   const [state, update] = useUrlState({ status: "active", q: "", focus: "", tab: "tree" });
   const [search, setSearch] = useSearchBox(state.q, (q) => update({ q }, false));
   const map = useMapTrees({ status: state.status, q: state.q });
-  const markers = useMemo(() => treeMarkers(map.data?.items ?? []), [map.data]);
+  const styles = useConditionStyles();
+  const colors = useMemo(() => conditionColors(styles.data?.items), [styles.data]);
+  const markers = useMemo(() => treeMarkers(map.data?.items ?? [], colors), [map.data, colors]);
   const selected = map.data?.items.find((t) => t.id === state.focus) ?? null;
   const select = (id: string | null) => update({ focus: id ?? "" }, false);
   const filterKey = `${state.status}|${state.q}|${map.data?.placed ?? -1}`;
@@ -145,7 +159,15 @@ export function TreeMapPage() {
           {map.data ? <NoGpsNote count={map.data.excludedCount} noun={map.data.excludedCount === 1 ? "record" : "records"} /> : null}
         </div>
       </div>
-      <MapLegend items={[{ variant: "tree", label: "Active tree" }, { variant: "archived", label: "Archived tree" }, { variant: "selected", label: "Selected" }]} />
+      <MapLegend
+        items={[
+          { label: "Healthy", color: colors.healthy.hex, outline: colors.healthy.outline },
+          { label: "Spotting", color: colors.spotting.hex, outline: colors.spotting.outline },
+          { label: "Powdery Mildew", color: colors.powdery_mildew.hex, outline: colors.powdery_mildew.outline },
+          { label: UNASSESSED_LABEL, color: UNASSESSED_COLOR.hex, outline: UNASSESSED_COLOR.outline },
+          { variant: "archived", label: "Archived tree" },
+        ]}
+      />
 
       {map.error && !map.data ? (
         <ErrorState error={map.error} onRetry={() => map.refetch()} />
