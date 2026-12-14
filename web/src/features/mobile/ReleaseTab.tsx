@@ -1,25 +1,113 @@
-import { Archive, Download, PackageCheck, Smartphone } from "lucide-react";
+import { Archive, Download, Eye, PackageCheck, Smartphone } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { downloadProtectedFile } from "@/api/client";
 import { useLocalModelVersions, useLocalReleases } from "@/api/hooks";
 import type { LocalModelVersion, LocalRelease } from "@/api/hooks";
 import { Button } from "@/components/ui/Button";
-import { Card, CardHeader, DataItem, EmptyState, ErrorState, Spinner, errorMessage } from "@/components/ui/Display";
+import { Card, CardHeader, EmptyState, ErrorState, Spinner, StatusBadge, errorMessage } from "@/components/ui/Display";
+import { OverflowMenu, Pagination, Table, Td, Th } from "@/components/ui/Navigation";
+import { Dialog } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
 import { formatBytes, formatDateTime } from "@/lib/format";
 
-function architecture(model: LocalModelVersion) {
-  return model.manifest.modelDisplayName ?? model.manifest.architecture ?? "Registered model";
+function isPublished(release: LocalRelease): boolean {
+  return release.status === "READY"
+    && release.modelApprovalStatus !== "NOT_APPROVED_CANDIDATE"
+    && release.releaseStatus !== "EXPERIMENTAL";
+}
+
+/**
+ * The current published release. The verified Android baseline is authoritative, so it is never
+ * displaced by a newer unapproved candidate build that merely has a later timestamp.
+ */
+function publishedRelease(releases: LocalRelease[]): LocalRelease | null {
+  return releases.find((release) => release.releaseType === "BASELINE" && isPublished(release))
+    ?? releases.find((release) => release.releaseType !== "BASELINE" && isPublished(release))
+    ?? null;
+}
+
+function architectureOf(release: LocalRelease, models: LocalModelVersion[]): string {
+  if (release.modelArchitecture) return release.modelArchitecture;
+  const model = models.find((item) => item.version === release.modelVersion);
+  return model?.manifest.modelDisplayName ?? model?.manifest.architecture ?? "—";
+}
+
+function value(text: string | number | null | undefined): ReactNode {
+  if (text === null || text === undefined || text === "") return "—";
+  return text;
+}
+
+function ReleaseDetailsDialog({ release, models, onClose }: { release: LocalRelease | null; models: LocalModelVersion[]; onClose: () => void }) {
+  return (
+    <Dialog
+      open={Boolean(release)}
+      onClose={onClose}
+      size="lg"
+      title="Release details"
+      description={release ? `Model v${release.modelVersion}` : undefined}
+      footer={<Button onClick={onClose}>Close</Button>}
+    >
+      {release ? (
+        <dl className="divide-y divide-line">
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">App version</dt>
+            <dd className="min-w-0 break-words font-mono text-[13px]">{value(release.appVersion)}</dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">Bundled model</dt>
+            <dd className="min-w-0 text-sm">{release.modelVersion ? `v${release.modelVersion}` : "—"}</dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">Architecture</dt>
+            <dd className="min-w-0 text-sm">{architectureOf(release, models)}</dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">Build status</dt>
+            <dd><StatusBadge status={release.status} /></dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">APK size</dt>
+            <dd className="min-w-0 text-sm">{formatBytes(release.apkSize)}</dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">Release date</dt>
+            <dd className="min-w-0 text-sm">{formatDateTime(release.createdAt)}</dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">Package name</dt>
+            <dd className="min-w-0 break-words text-sm">{value(release.packageName)}</dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">Version code</dt>
+            <dd className="min-w-0 num text-sm">{value(release.versionCode)}</dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">Checksum</dt>
+            <dd className="min-w-0 break-all font-mono text-[12px]">{value(release.apkSha256)}</dd>
+          </div>
+          <div className="grid gap-1 py-2.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-4">
+            <dt className="text-[13px] text-ink-muted">Signing identity</dt>
+            <dd className="min-w-0 break-all font-mono text-[12px]">{value(release.signerSha256)}</dd>
+          </div>
+        </dl>
+      ) : null}
+    </Dialog>
+  );
 }
 
 export function ReleaseTab() {
   const models = useLocalModelVersions();
   const releases = useLocalReleases();
   const toast = useToast();
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
+  const [details, setDetails] = useState<LocalRelease | null>(null);
+
   const releaseRows = releases.data?.items ?? [];
-  const baselineRelease = releaseRows.find((release) => release.releaseType === "BASELINE") ?? null;
-  const androidRelease = releaseRows.find((release) => release.releaseType !== "BASELINE") ?? baselineRelease ?? releaseRows[0] ?? null;
-  const releaseModel = models.data?.items.find((model) => model.version === androidRelease?.modelVersion);
+  const modelRows = models.data?.items ?? [];
+  const latest = publishedRelease(releaseRows);
+  const previous = releaseRows.filter((release) => release.id !== latest?.id);
 
   async function downloadRelease(release: LocalRelease, archive: boolean) {
     const suffix = archive ? "zip" : "apk";
@@ -34,54 +122,123 @@ export function ReleaseTab() {
     }
   }
 
-  if (models.isLoading || releases.isLoading) return <div className="flex min-h-72 flex-col items-center justify-center gap-3 rounded-xl border border-line bg-surface" role="status"><Spinner label={models.isLoading ? "Loading APK settings..." : "Loading release information..."} /></div>;
+  function rowActions(release: LocalRelease) {
+    return [
+      { label: "Download APK", icon: Download, onSelect: () => void downloadRelease(release, false) },
+      ...(release.zipSha256 ? [{ label: "Download ZIP", icon: Archive, onSelect: () => void downloadRelease(release, true) }] : []),
+      { label: "More Details", icon: Eye, onSelect: () => setDetails(release) },
+    ];
+  }
+
+  if (models.isLoading || releases.isLoading) {
+    return (
+      <div className="flex min-h-72 flex-col items-center justify-center gap-3 rounded-xl border border-line bg-surface" role="status">
+        <Spinner label={models.isLoading ? "Loading release information..." : "Loading releases..."} />
+      </div>
+    );
+  }
   if (releases.error) return <ErrorState error={releases.error} onRetry={() => releases.refetch()} />;
+
+  const pages = Math.max(1, Math.ceil(previous.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const pageItems = previous.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader icon={Smartphone} title="APK releases" description="Download the published GEO Tree APK and ZIP packages. Release creation and build controls are not available here." />
-        {androidRelease ? (
-          <div className="grid gap-4 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <div>
-              <p className="font-semibold text-ink">{androidRelease.releaseType === "BASELINE" ? "Baseline release" : "Latest release"}</p>
-              <p className="mt-1 text-sm text-ink-muted">Model v{androidRelease.modelVersion} · {androidRelease.packageName} · version code {androidRelease.versionCode}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" icon={Download} onClick={() => void downloadRelease(androidRelease, false)}>Download APK</Button>
-              {androidRelease.zipSha256 ? <Button variant="secondary" icon={Archive} onClick={() => void downloadRelease(androidRelease, true)}>Download ZIP</Button> : null}
-            </div>
-            <dl className="grid gap-4 sm:col-span-2 sm:grid-cols-2 lg:grid-cols-4">
-              <DataItem label="App version">{androidRelease.appVersion}</DataItem>
-              <DataItem label="Bundled model">v{androidRelease.modelVersion}</DataItem>
-              <DataItem label="Architecture">{releaseModel ? architecture(releaseModel) : "Architecture not recorded"}</DataItem>
-              <DataItem label="Build status">{androidRelease.status}</DataItem>
-              <DataItem label="APK size">{formatBytes(androidRelease.apkSize)}</DataItem>
-              <DataItem label="Release date">{formatDateTime(androidRelease.createdAt)}</DataItem>
-              <DataItem label="Checksum" mono>{androidRelease.apkSha256}</DataItem>
-              <DataItem label="Signing identity" mono>{androidRelease.signerSha256 ?? "Not recorded"}</DataItem>
-            </dl>
-          </div>
+        <CardHeader
+          icon={Smartphone}
+          title="Latest Release"
+          description="The currently published GEO Tree release. Release creation and build controls are not available here."
+        />
+        {latest ? (
+          <>
+            <Table label="Latest release">
+              <thead>
+                <tr>
+                  <Th>Model</Th>
+                  <Th>APK Size</Th>
+                  <Th>Bundled Model</Th>
+                  <Th>Architecture</Th>
+                  <Th>Status</Th>
+                  <Th align="right"><span className="sr-only">Actions</span></Th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="hover:bg-cream">
+                  <Td className="whitespace-nowrap font-semibold">Model v{latest.modelVersion}</Td>
+                  <Td className="num whitespace-nowrap">{formatBytes(latest.apkSize)}</Td>
+                  <Td className="whitespace-nowrap">{latest.modelVersion ? `v${latest.modelVersion}` : "—"}</Td>
+                  <Td>{architectureOf(latest, modelRows)}</Td>
+                  <Td><StatusBadge status={latest.status} /></Td>
+                  <Td align="right">
+                    <OverflowMenu label={`Actions for model v${latest.modelVersion}`} items={rowActions(latest)} />
+                  </Td>
+                </tr>
+              </tbody>
+            </Table>
+            <p className="border-t border-line px-4 py-3 text-xs text-ink-muted">
+              Published {formatDateTime(latest.createdAt)} · {latest.packageName ?? "—"} · version code {latest.versionCode ?? "—"}
+            </p>
+          </>
         ) : (
           <div className="p-5">
-            <EmptyState icon={PackageCheck} title="No verified APK release yet" description="The registered Android baseline will appear here after its signed APK is stored and verified." />
+            <EmptyState
+              icon={PackageCheck}
+              title="No published release yet"
+              description="The verified release will appear here once it is registered. Unapproved candidates are never shown as the latest release."
+            />
           </div>
         )}
       </Card>
 
-      {releaseRows.length > 1 ? (
-        <Card>
-          <CardHeader icon={Archive} title="Previous releases" description="Earlier release artifacts remain available for rollback." />
-          <ul className="divide-y divide-line">
-            {releaseRows.filter((release) => release.id !== androidRelease?.id).map((release) => (
-              <li key={release.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                <div><p className="font-medium">v{release.appVersion} · model v{release.modelVersion}</p><p className="text-sm text-ink-muted">{formatDateTime(release.createdAt)} · {formatBytes(release.apkSize)}{release.modelApprovalStatus === "NOT_APPROVED_CANDIDATE" ? " · unapproved candidate" : ""}</p></div>
-                <div className="flex gap-2"><Button variant="secondary" size="sm" icon={Download} onClick={() => void downloadRelease(release, false)}>APK</Button>{release.zipSha256 ? <Button variant="secondary" size="sm" icon={Archive} onClick={() => void downloadRelease(release, true)}>ZIP</Button> : null}</div>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      ) : null}
+      <Card>
+        <CardHeader icon={Archive} title="Previous Releases" description="Earlier release artifacts remain available for rollback." />
+        {previous.length === 0 ? (
+          <EmptyState className="m-4" icon={PackageCheck} title="No earlier releases" description="Former releases appear here and stay downloadable." />
+        ) : (
+          <>
+            <Table label="Previous releases">
+              <thead>
+                <tr>
+                  <Th>Model</Th>
+                  <Th>APK Size</Th>
+                  <Th>Bundled Model</Th>
+                  <Th>Architecture</Th>
+                  <Th>Status</Th>
+                  <Th align="right"><span className="sr-only">Actions</span></Th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageItems.map((release) => (
+                  <tr key={release.id} className="hover:bg-cream">
+                    <Td className="whitespace-nowrap font-semibold">Model v{release.modelVersion}</Td>
+                    <Td className="num whitespace-nowrap">{formatBytes(release.apkSize)}</Td>
+                    <Td className="whitespace-nowrap">{release.modelVersion ? `v${release.modelVersion}` : "—"}</Td>
+                    <Td>{architectureOf(release, modelRows)}</Td>
+                    <Td><StatusBadge status={release.status} /></Td>
+                    <Td align="right">
+                      <OverflowMenu label={`Actions for model v${release.modelVersion}`} items={rowActions(release)} />
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+            <div className="border-t border-line px-4 py-3">
+              <Pagination
+                page={currentPage}
+                pageSize={pageSize}
+                total={previous.length}
+                onPage={setPage}
+                onPageSizeChange={(size) => { setPage(1); setPageSize(size); }}
+                noun="releases"
+              />
+            </div>
+          </>
+        )}
+      </Card>
+
+      <ReleaseDetailsDialog release={details} models={modelRows} onClose={() => setDetails(null)} />
     </div>
   );
 }

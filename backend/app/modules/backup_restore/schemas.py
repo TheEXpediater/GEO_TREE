@@ -12,7 +12,35 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class RestoreRequest(BaseModel):
+class ProtectedActionRequest(BaseModel):
+    """A sensitive backup operation re-authenticated with the actor's current password.
+
+    The password travels in the request body only, is never logged or persisted, and is verified
+    against the authenticated actor's stored hash before the service is called.
+    """
+
+    password: str = Field(default="", max_length=200)
+
+
+class CreateBackupRequest(ProtectedActionRequest):
+    """Omitted components keep the original behaviour: a complete archive of all components.
+
+    The service validates the list (non-empty, known identifiers, no duplicates) before any
+    archive work starts, so an invalid selection never produces a partial or misleading backup.
+    """
+
+    components: list[str] | None = Field(default=None, max_length=8)
+
+
+class DownloadBackupRequest(ProtectedActionRequest):
+    pass
+
+
+class DeleteBackupRequest(ProtectedActionRequest):
+    pass
+
+
+class RestoreRequest(ProtectedActionRequest):
     """Restore is destructive, so the client must repeat the confirmation explicitly."""
 
     confirm: bool = False
@@ -31,7 +59,11 @@ class ManifestDatabase(BaseModel):
 
 
 class BackupManifest(BaseModel):
-    """The archived manifest; unknown extra keys are tolerated for forward compatibility."""
+    """The archived manifest; unknown extra keys are tolerated for forward compatibility.
+
+    ``components`` is the authoritative list of what the archive actually contains. A partial
+    archive omits the database/media/AI sections it was not asked to capture.
+    """
 
     model_config = ConfigDict(populate_by_name=True, extra="allow")
 
@@ -39,8 +71,8 @@ class BackupManifest(BaseModel):
     backup_id: str = Field(alias="backupId")
     backup_name: str = Field(alias="backupName")
     created_at: str = Field(alias="createdAt")
-    database: ManifestDatabase
-    media: dict[str, ManifestMedia]
+    database: ManifestDatabase | None = None
+    media: dict[str, ManifestMedia] = Field(default_factory=dict)
     ai_runtime: ManifestMedia | None = Field(default=None, alias="aiRuntime")
     components: list[str]
     counts: dict[str, int] = Field(default_factory=dict)

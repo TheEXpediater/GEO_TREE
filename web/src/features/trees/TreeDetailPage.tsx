@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Camera, Map as MapIcon, MapPin, RotateCcw, Save, ScanSearch, Trash2, Upload } from "lucide-react";
+import { Archive, ArchiveRestore, Camera, FileText, Map as MapIcon, MapPin, RotateCcw, Save, ScanSearch, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
@@ -12,6 +12,7 @@ import { Badge, Card, CardHeader, DataItem, EmptyState, ErrorState, Notice, Page
 import { Field, Input, Textarea } from "@/components/ui/Form";
 import { ConfirmDialog } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
+import { ReportDialog } from "@/features/assessment-reports/ReportDialog";
 import { formatCoordinate, formatDateTime, formatMeters, formatPercent, formatRelative } from "@/lib/format";
 
 import { AccuracyBadge } from "./TreesPage";
@@ -85,6 +86,7 @@ function TreeDetail({ tree }: { tree: Tree }) {
   const toast = useToast();
   const archive = useArchiveTree(tree.id);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   async function toggleArchive() {
     try {
@@ -104,11 +106,11 @@ function TreeDetail({ tree }: { tree: Tree }) {
         title={tree.treeCode}
         description={<>Registered {formatDateTime(tree.createdAt)}{tree.createdBy ? ` by ${tree.createdBy}` : ""} · server version {tree.serverVersion}</>}
         actions={
-          tree.archived ? (
+          <div className="flex gap-2"><Button variant="secondary" icon={FileText} onClick={() => setReportOpen(true)}>Assessment report</Button>{tree.archived ? (
             <Button icon={ArchiveRestore} onClick={() => setConfirmArchive(true)}>Restore</Button>
           ) : (
             <Button icon={Archive} onClick={() => setConfirmArchive(true)}>Archive</Button>
-          )
+          )}</div>
         }
       />
       {tree.archived ? (
@@ -172,6 +174,7 @@ function TreeDetail({ tree }: { tree: Tree }) {
           </>
         )}
       </ConfirmDialog>
+      <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} ids={[tree.id]} />
     </div>
   );
 }

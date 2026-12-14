@@ -172,10 +172,27 @@ export function uploadWithProgress<T>(path: string, form: FormData, onProgress: 
   });
 }
 
-/** Downloads a protected file (bearer token required, so a plain link cannot be used). */
-export async function downloadProtectedFile(path: string, fileName: string): Promise<void> {
-  const response = await fetch(path, { headers: authHeaders() });
-  if (!response.ok) throw await toApiError(response);
+/**
+ * Downloads a protected file (bearer token required, so a plain link cannot be used).
+ * A POST body keeps re-authentication secrets out of the URL and access logs.
+ */
+export async function downloadProtectedFile(
+  path: string,
+  fileName: string,
+  options: { method?: string; json?: unknown } = {},
+): Promise<void> {
+  const headers: Record<string, string> = { ...authHeaders() };
+  let body: BodyInit | undefined;
+  if (options.json !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(options.json);
+  }
+  const response = await fetch(path, { method: options.method ?? "GET", headers, body });
+  if (!response.ok) {
+    const error = await toApiError(response);
+    if (response.status === 401) unauthorizedHandler?.(error);
+    throw error;
+  }
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");
   link.href = url;

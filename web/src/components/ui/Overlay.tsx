@@ -50,7 +50,7 @@ function useModalBehaviour(open: boolean, onClose: () => void, panel: React.RefO
   }, [open, panel, dismissible]);
 }
 
-export function Dialog({ open, onClose, title, description, children, footer, size = "md", dismissible = true }: {
+export function Dialog({ open, onClose, title, description, children, footer, size = "md", dismissible = true, className }: {
   open: boolean;
   onClose: () => void;
   title: string;
@@ -59,6 +59,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   footer?: ReactNode;
   size?: "sm" | "md" | "lg" | "xl";
   dismissible?: boolean;
+  className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -76,7 +77,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
-        className={cn("relative flex max-h-[92vh] w-full animate-rise-in flex-col rounded-t-2xl bg-surface shadow-raised focus:outline-none sm:rounded-2xl", width)}
+        className={cn("relative flex max-h-[92vh] w-full animate-rise-in flex-col rounded-t-2xl bg-surface shadow-raised focus:outline-none sm:rounded-2xl", width, className)}
       >
         <div className="flex items-start justify-between gap-4 px-6 pb-2 pt-5">
           <div className="min-w-0">

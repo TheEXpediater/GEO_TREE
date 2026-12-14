@@ -410,6 +410,9 @@ export interface LocalRelease {
   modelVersion: number;
   modelApprovalStatus?: string;
   modelArtifactSha256?: string;
+  releaseStatus?: string;
+  experimental?: boolean;
+  modelArchitecture?: string;
   apkPath: string;
   apkSha256: string;
   apkSize: number;
@@ -462,7 +465,7 @@ export interface BackupValidation {
   backupId: string;
   name: string;
   createdAt: string;
-  database: string;
+  database: string | null;
   components: string[];
   counts: Record<string, number>;
   bytes: number;
@@ -473,6 +476,7 @@ export interface RestoreResult {
   restored: boolean;
   backupId: string;
   name: string;
+  components?: string[];
   safetyBackup: { id: string; name: string };
   verification: { collections: number; imagePathsChecked: number; imagePathsMissing: number; aiRuntimeFiles: number };
 }
@@ -497,7 +501,8 @@ export function useBackupOverview(enabled = true) {
 export function useCreateBackup() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => request<BackupRecord>(BACKUPS, { method: "POST" }),
+    mutationFn: ({ password, components }: { password: string; components: string[] }) =>
+      request<BackupRecord>(BACKUPS, { method: "POST", json: { password, components } }),
     onSettled: () => invalidateBackups(client),
   });
 }
@@ -511,7 +516,8 @@ export function useValidateBackup() {
 export function useDeleteBackup() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => request<{ id: string; status: string }>(`${BACKUPS}/${id}`, { method: "DELETE" }),
+    mutationFn: ({ id, password }: { id: string; password: string }) =>
+      request<{ id: string; status: string }>(`${BACKUPS}/${id}`, { method: "DELETE", json: { password } }),
     onSettled: () => invalidateBackups(client),
   });
 }
@@ -529,7 +535,8 @@ export function useValidateBackupUpload() {
 export function useRestoreBackup() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => request<RestoreResult>(`${BACKUPS}/${id}/restore`, { method: "POST", json: { confirm: true } }),
+    mutationFn: ({ id, password }: { id: string; password: string }) =>
+      request<RestoreResult>(`${BACKUPS}/${id}/restore`, { method: "POST", json: { confirm: true, password } }),
     onSettled: () => invalidateBackups(client),
   });
 }
@@ -537,10 +544,11 @@ export function useRestoreBackup() {
 export function useRestoreBackupUpload() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, onProgress }: { file: File; onProgress: (fraction: number) => void }) => {
+    mutationFn: ({ file, password, onProgress }: { file: File; password: string; onProgress: (fraction: number) => void }) => {
       const form = new FormData();
       form.append("file", file, file.name);
       form.append("confirm", "true");
+      form.append("password", password);
       return uploadWithProgress<RestoreResult>(`${BACKUPS}/restore-upload`, form, onProgress);
     },
     onSettled: () => invalidateBackups(client),

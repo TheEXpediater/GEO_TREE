@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import type { MapMarker } from "@/components/map/LeafletMap";
+import { AuthProvider } from "@/auth/AuthContext";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AssessmentsPage } from "@/features/assessments/AssessmentsPage";
 import { EvidenceMapPage, evidenceMarkers, groupEvidence } from "@/features/map/EvidenceMapPage";
@@ -84,12 +85,12 @@ function renderAt(path: string, routes: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <ToastProvider>
+      <AuthProvider><ToastProvider>
         <MemoryRouter initialEntries={[path]}>
           <Routes>{routes}</Routes>
           <Where />
         </MemoryRouter>
-      </ToastProvider>
+      </ToastProvider></AuthProvider>
     </QueryClientProvider>,
   );
 }

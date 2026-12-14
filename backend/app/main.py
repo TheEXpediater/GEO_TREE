@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import asyncio
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -13,8 +14,11 @@ from app.core.auth.rate_limit import LoginRateLimiter
 from app.database.mongo import create_client, ensure_indexes
 from app.modules.activity_logs import routes as activity_logs
 from app.modules.assessment_history import routes as assessment_history
+from app.modules.assessment_reports import routes as assessment_reports
 from app.modules.assessment_results import admin_routes as assessment_admin, routes as assessment_results
 from app.modules.backup_restore import routes as backup_restore
+from app.modules.offline_data_transfer import routes as offline_data_transfer
+from app.modules.offline_data_transfer import service as data_transfer_service
 from app.modules.interactive_map import routes as interactive_map
 from app.modules.leaf_assessment import routes as leaf_assessment
 from app.modules.map_filtering import condition_style_repository, routes as map_filtering
@@ -61,6 +65,16 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             db = client[settings.mongo_database]
         settings.tree_image_dir.mkdir(parents=True, exist_ok=True)
         ensure_indexes(db)
+        data_transfer_service.recover_interrupted_imports(db)
+        data_transfer_service.cleanup_expired_stages(db)
+        async def expire_transfer_stages() -> None:
+            while True:
+                await asyncio.sleep(300)
+                try:
+                    data_transfer_service.cleanup_expired_stages(db)
+                except Exception:
+                    logger.exception("Could not clean expired offline data-transfer stages")
+        transfer_stage_cleanup = asyncio.create_task(expire_transfer_stages())
         condition_style_repository.seed(db)  # the three fixed leaf conditions; never overwrites
         seed_dev_admin(db, settings)
         dataset_archive.fail_interrupted(db)
@@ -101,6 +115,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             logger.warning("Local model console disabled: it requires AI_ENABLED=true and a loopback/Compose-local MONGO_URI.")
         logger.info("GEO Tree API ready (environment=%s, database=%s)", settings.environment, db.name)
         yield
+        transfer_stage_cleanup.cancel()
+        try:
+            await transfer_stage_cleanup
+        except asyncio.CancelledError:
+            pass
         if app.state.local_model_console is not None:
             app.state.local_model_console.stop()
         if app.state.ai is not None:
@@ -134,6 +153,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     # Module 3.4.5 Assessment Result and Record.
     app.include_router(assessment_results.router)
     app.include_router(assessment_admin.router)
+    # Modules 3.4.11 and 3.4.14: selected data transfer and historical reports.
+    app.include_router(offline_data_transfer.router)
+    app.include_router(assessment_reports.router)
     # Module 3.4.3 Interactive Tamarind Map.
     app.include_router(interactive_map.router)
     # Module 3.4.9 Map Filtering and Layer Controls.

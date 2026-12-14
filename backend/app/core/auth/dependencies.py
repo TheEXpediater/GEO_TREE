@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pymongo.database import Database
 
 from app.core.auth import roles
-from app.core.auth.security import decode_access_token, token_predates_password_change
+from app.core.auth.security import decode_access_token, token_predates_password_change, verify_password
 from app.core.config import Settings
 from app.core.errors import ApiError
 from app.repositories import user_repository
@@ -56,6 +56,19 @@ def require_super_admin(user: dict[str, Any] = Depends(get_current_user)) -> dic
     if user.get("role") != roles.SUPER_ADMIN:
         raise ApiError(403, "SUPER_ADMIN_REQUIRED", "Super Admin access is required.")
     return user
+
+
+def confirm_current_password(user: dict[str, Any], password: str) -> None:
+    """Re-authenticates the signed-in actor for a sensitive operation.
+
+    The account is the one resolved from the bearer token (never a client-supplied id or email),
+    and the supplied secret is compared with ``verify_password`` against the stored bcrypt hash.
+    A wrong or missing password raises before the caller can start any destructive work; 403 is
+    used instead of 401 so a mistyped confirmation does not end the web session.
+    """
+    stored_hash = user.get("password_hash")
+    if not password or not isinstance(stored_hash, str) or not verify_password(password, stored_hash):
+        raise ApiError(403, "INCORRECT_PASSWORD", "Incorrect password. The operation was cancelled.")
 
 
 def get_ai_service(request: Request) -> Any:

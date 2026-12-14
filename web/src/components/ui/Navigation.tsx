@@ -129,7 +129,7 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-export function OverflowMenu({ items, label }: { items: MenuItem[]; label: string }) {
+export function OverflowMenu({ items, label, stopPropagation = false }: { items: MenuItem[]; label: string; stopPropagation?: boolean }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const menuId = useId();
@@ -192,7 +192,7 @@ export function OverflowMenu({ items, label }: { items: MenuItem[]; label: strin
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((v) => !v)}
+        onClick={(event) => { if (stopPropagation) event.stopPropagation(); setOpen((v) => !v); }}
       />
       {open ? createPortal(
         <div ref={menu} id={menuId} role="menu" style={{ position: "fixed", top: position.top, left: position.left, width: 192 }} className="z-[80] animate-rise-in overflow-hidden rounded-lg border border-line bg-surface py-1 shadow-raised">
@@ -207,7 +207,8 @@ export function OverflowMenu({ items, label }: { items: MenuItem[]; label: strin
                 role="menuitem"
                 type="button"
                 disabled={item.disabled}
-                onClick={() => {
+                onClick={(event) => {
+                  if (stopPropagation) event.stopPropagation();
                   setOpen(false);
                   item.onSelect();
                 }}
@@ -247,6 +248,6 @@ export function Th({ children, className, align = "left" }: { children?: ReactNo
   );
 }
 
-export function Td({ children, className, align = "left" }: { children?: ReactNode; className?: string; align?: "left" | "right" }) {
-  return <td className={cn("border-b border-line px-4 py-3 align-middle", align === "right" && "text-right", className)}>{children}</td>;
+export function Td({ children, className, align = "left", onClick }: { children?: ReactNode; className?: string; align?: "left" | "right"; onClick?: React.MouseEventHandler<HTMLTableCellElement> }) {
+  return <td onClick={onClick} className={cn("border-b border-line px-4 py-3 align-middle", align === "right" && "text-right", className)}>{children}</td>;
 }

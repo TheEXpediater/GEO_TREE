@@ -28,7 +28,7 @@ import subprocess
 import threading
 import uuid
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
@@ -231,9 +231,32 @@ def _database_capture(db: Database) -> list[dict[str, Any]]:
     return collections
 
 
-def _copy_media(upload_dir: Path, target_media: Path) -> dict[str, dict[str, Any]]:
+def normalize_components(requested: Iterable[str] | None) -> list[str]:
+    """Validates a requested component selection and returns it in canonical order.
+
+    ``None`` means the caller did not ask for a partial backup, so all four components are used.
+    Unknown names, duplicates and an empty selection are rejected before any archive work.
+    """
+    if requested is None:
+        return list(COMPONENTS)
+    chosen = list(requested)
+    if not chosen:
+        raise ApiError(422, "BACKUP_COMPONENTS_REQUIRED", "Select at least one component for the backup.")
+    if len(set(chosen)) != len(chosen):
+        raise ApiError(422, "BACKUP_COMPONENT_DUPLICATE", "Each backup component may be selected only once.")
+    unknown = sorted(set(chosen) - set(COMPONENTS))
+    if unknown:
+        raise ApiError(422, "BACKUP_COMPONENT_INVALID", f"Unknown backup component: {', '.join(unknown)}.")
+    return [component for component in COMPONENTS if component in chosen]
+
+
+def _copy_media(upload_dir: Path, target_media: Path, components: Iterable[str]) -> dict[str, dict[str, Any]]:
+    """Copies only the selected photo folders; excluded folders are never read or written."""
+    selected = set(components)
     summary: dict[str, dict[str, Any]] = {}
     for subdir in (IMAGE_SUBDIR, ASSESSMENT_SUBDIR):
+        if subdir not in selected:
+            continue
         source = upload_dir / subdir
         destination = target_media / subdir
         destination.mkdir(parents=True, exist_ok=True)
@@ -325,7 +348,10 @@ def _unique_archive_path(root: Path, name: str) -> Path:
     return root / f"{name[:-4]}-{uuid.uuid4().hex[:6]}.zip"
 
 
-def _create_locked(db: Database, settings: Settings, actor: dict[str, Any] | None, *, safety: bool) -> dict[str, Any]:
+def _create_locked(db: Database, settings: Settings, actor: dict[str, Any] | None, *,
+                   safety: bool, components: Iterable[str] = COMPONENTS) -> dict[str, Any]:
+    selected = tuple(components)
+    includes_database = "database" in selected
     root = backup_root(settings)
     now = _now()
     stamp = now.strftime("%Y-%m-%d_%H-%M-%S")
@@ -336,16 +362,28 @@ def _create_locked(db: Database, settings: Settings, actor: dict[str, Any] | Non
     stage = "preparing"
     record: dict[str, Any] | None = None
     try:
-        (work / "database").mkdir(parents=True, exist_ok=True)
-        stage = "database"
-        _dump_database(settings, work / DATABASE_ARCHIVE)
+        if includes_database:
+            (work / "database").mkdir(parents=True, exist_ok=True)
+            stage = "database"
+            _dump_database(settings, work / DATABASE_ARCHIVE)
         stage = "media"
-        media = _copy_media(settings.upload_dir, work / MEDIA_PREFIX)
+        media = _copy_media(settings.upload_dir, work / MEDIA_PREFIX, selected)
         stage = "ai_runtime"
-        ai_runtime = _copy_ai_runtime(db, settings.ai.data_dir, work / AI_RUNTIME_PREFIX)
+        ai_runtime = _copy_ai_runtime(db, settings.ai.data_dir, work / AI_RUNTIME_PREFIX) \
+            if "ai_runtime" in selected else None
         stage = "manifest"
-        collections = _database_capture(db)
-        manifest = {
+        collections = _database_capture(db) if includes_database else []
+        counts: dict[str, int] = {}
+        if includes_database:
+            counts["collections"] = len(collections)
+            counts["documents"] = sum(entry["count"] for entry in collections if entry["count"] >= 0)
+        if IMAGE_SUBDIR in selected:
+            counts["treeImages"] = media[IMAGE_SUBDIR]["files"]
+        if ASSESSMENT_SUBDIR in selected:
+            counts["leafAssessments"] = media[ASSESSMENT_SUBDIR]["files"]
+        if ai_runtime is not None:
+            counts["aiRuntimeFiles"] = ai_runtime["files"]
+        manifest: dict[str, Any] = {
             "formatVersion": FORMAT_VERSION,
             "backupId": backup_id,
             "backupName": name,
@@ -358,18 +396,15 @@ def _create_locked(db: Database, settings: Settings, actor: dict[str, Any] | Non
                 "consistency": "standalone single-node dump: collections are captured sequentially, "
                                "not as a point-in-time snapshot",
             },
-            "database": {"name": settings.mongo_database, "archive": DATABASE_ARCHIVE, "collections": collections},
             "media": media,
-            "aiRuntime": ai_runtime,
-            "components": list(COMPONENTS),
-            "counts": {
-                "collections": len(collections),
-                "documents": sum(c["count"] for c in collections if c["count"] >= 0),
-                "treeImages": media[IMAGE_SUBDIR]["files"],
-                "leafAssessments": media[ASSESSMENT_SUBDIR]["files"],
-                "aiRuntimeFiles": ai_runtime["files"],
-            },
+            "components": list(selected),
+            "counts": counts,
         }
+        if includes_database:
+            manifest["database"] = {"name": settings.mongo_database, "archive": DATABASE_ARCHIVE,
+                                    "collections": collections}
+        if ai_runtime is not None:
+            manifest["aiRuntime"] = ai_runtime
         (work / MANIFEST_NAME).write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         _write_checksums(work)
         stage = "packaging"
@@ -386,9 +421,9 @@ def _create_locked(db: Database, settings: Settings, actor: dict[str, Any] | Non
             "created_at": now,
             "size": final.stat().st_size,
             "sha256": archive_sha,
-            "database": settings.mongo_database,
-            "components": list(COMPONENTS),
-            "counts": manifest["counts"],
+            "database": settings.mongo_database if includes_database else None,
+            "components": list(selected),
+            "counts": counts,
             "collections": collections,
             "format_version": FORMAT_VERSION,
             "status": SUCCESS,
@@ -429,13 +464,15 @@ def _create_locked(db: Database, settings: Settings, actor: dict[str, Any] | Non
         partial_zip.unlink(missing_ok=True)
 
 
-def create_backup(db: Database, settings: Settings, actor: dict[str, Any] | None) -> dict[str, Any]:
+def create_backup(db: Database, settings: Settings, actor: dict[str, Any] | None,
+                  components: Iterable[str] | None = None) -> dict[str, Any]:
+    selected = normalize_components(components)
     if settings.backup_dir is None:
         raise ApiError(503, "BACKUPS_DISABLED", "Backup and Restore is not enabled on this server.")
     if not tools_available():
         raise ApiError(503, "BACKUP_TOOLS_UNAVAILABLE", "The MongoDB backup tools are not available in this server.")
     with operation_lock(db):
-        return _create_locked(db, settings, actor, safety=False)
+        return _create_locked(db, settings, actor, safety=False, components=selected)
 
 
 # Validation ------------------------------------------------------------------------------------
@@ -490,7 +527,7 @@ def validate_archive(path: Path) -> dict[str, Any]:
             if info.compress_size and info.file_size / info.compress_size > MAX_COMPRESSION_RATIO:
                 raise BackupInvalid("The archive contains a suspicious compression ratio.")
         names = {info.filename for info in infos if not info.is_dir()}
-        for required in (MANIFEST_NAME, DATABASE_ARCHIVE, CHECKSUMS_NAME):
+        for required in (MANIFEST_NAME, CHECKSUMS_NAME):
             if required not in names:
                 raise BackupInvalid(f"The archive is missing {required}.")
         try:
@@ -504,14 +541,31 @@ def validate_archive(path: Path) -> dict[str, Any]:
         if manifest.format_version != FORMAT_VERSION:
             raise BackupInvalid(f"Backup format version {manifest.format_version} is not supported.")
 
-        _safe_relative(manifest.database.archive)
-        if manifest.database.archive != DATABASE_ARCHIVE:
-            raise BackupInvalid("The manifest points at an unexpected database archive.")
-        if not manifest.database.name.strip():
-            raise BackupInvalid("The manifest does not name a database.")
-        for name in COMPONENTS:
-            if name not in manifest.components:
-                raise BackupInvalid(f"The manifest does not declare the required {name} component.")
+        declared = manifest.components
+        if not declared:
+            raise BackupInvalid("The manifest does not declare any components.")
+        if len(set(declared)) != len(declared):
+            raise BackupInvalid("The manifest lists a component more than once.")
+        unknown = sorted(set(declared) - set(COMPONENTS))
+        if unknown:
+            raise BackupInvalid(f"The manifest declares an unsupported component: {', '.join(unknown)}.")
+        selected = set(declared)
+
+        if "database" in selected:
+            if DATABASE_ARCHIVE not in names:
+                raise BackupInvalid("The archive is missing the declared database payload.")
+            if manifest.database is None:
+                raise BackupInvalid("The manifest declares the database component without its details.")
+            _safe_relative(manifest.database.archive)
+            if manifest.database.archive != DATABASE_ARCHIVE:
+                raise BackupInvalid("The manifest points at an unexpected database archive.")
+            if not manifest.database.name.strip():
+                raise BackupInvalid("The manifest does not name a database.")
+        else:
+            if DATABASE_ARCHIVE in names:
+                raise BackupInvalid("The archive contains a database payload that the manifest does not declare.")
+            if manifest.database is not None:
+                raise BackupInvalid("The manifest declares database details but not the database component.")
 
         checksums = _read_checksums(archive)
         expected_files = names - {CHECKSUMS_NAME}
@@ -528,18 +582,45 @@ def validate_archive(path: Path) -> dict[str, Any]:
         def files_under(prefix: str) -> list[str]:
             return [name for name in names if name == prefix or name.startswith(prefix + "/")]
 
+        allowed: set[str] = {MANIFEST_NAME, CHECKSUMS_NAME}
+        if "database" in selected:
+            allowed.add(DATABASE_ARCHIVE)
+        unknown_media = set(manifest.media) - {IMAGE_SUBDIR, ASSESSMENT_SUBDIR}
+        if unknown_media:
+            raise BackupInvalid(f"The manifest declares an unsupported media component: {', '.join(sorted(unknown_media))}.")
         for key in (IMAGE_SUBDIR, ASSESSMENT_SUBDIR):
+            prefix = f"{MEDIA_PREFIX}/{key}"
+            present = files_under(prefix)
             component = manifest.media.get(key)
+            if key in selected:
+                if component is None:
+                    raise BackupInvalid(f"The manifest is missing the declared {key} media component.")
+                if component.path != prefix:
+                    raise BackupInvalid(f"The {key} media component has an unexpected path.")
+                # An empty folder is valid (no photos yet) as long as the count agrees.
+                if len(present) != component.files:
+                    raise BackupInvalid(f"The {key} media file count does not match the manifest.")
+                allowed.add(prefix)
+            elif present or component is not None:
+                raise BackupInvalid(f"The archive contains {key} data that the manifest does not declare.")
+        if "ai_runtime" in selected:
+            component = manifest.ai_runtime
             if component is None:
-                raise BackupInvalid(f"The manifest is missing the {key} media component.")
-            if component.path != f"{MEDIA_PREFIX}/{key}":
-                raise BackupInvalid(f"The {key} media component has an unexpected path.")
-            # An empty folder is valid (no photos yet) as long as the count agrees.
-            if len(files_under(component.path)) != component.files:
-                raise BackupInvalid(f"The {key} media file count does not match the manifest.")
-        if manifest.ai_runtime is not None:
-            if len(files_under(manifest.ai_runtime.path)) != manifest.ai_runtime.files:
+                raise BackupInvalid("The manifest is missing the declared AI runtime component.")
+            if component.path != AI_RUNTIME_PREFIX:
+                raise BackupInvalid("The AI runtime component has an unexpected path.")
+            if len(files_under(AI_RUNTIME_PREFIX)) != component.files:
                 raise BackupInvalid("The AI runtime file count does not match the manifest.")
+            allowed.add(AI_RUNTIME_PREFIX)
+        elif manifest.ai_runtime is not None or files_under(AI_RUNTIME_PREFIX):
+            raise BackupInvalid("The archive contains AI runtime data that the manifest does not declare.")
+
+        unexpected = sorted(
+            name for name in names
+            if not any(name == prefix or name.startswith(prefix + "/") for prefix in allowed)
+        )
+        if unexpected:
+            raise BackupInvalid("The archive contains files outside the components declared in its manifest.")
 
         bad = archive.testzip()
         if bad is not None:
@@ -551,7 +632,7 @@ def validate_archive(path: Path) -> dict[str, Any]:
         "backupId": manifest.backup_id,
         "name": path.name,
         "createdAt": manifest.created_at,
-        "database": manifest.database.name,
+        "database": manifest.database.name if manifest.database is not None else None,
         "components": manifest.components,
         "counts": manifest.counts,
         "bytes": path.stat().st_size,
@@ -615,12 +696,17 @@ def _copy_ai_runtime_into(settings: Settings, staged: Path) -> int:
     return copied
 
 
-def _verify_after_restore(db: Database, settings: Settings, manifest: dict[str, Any], staged_database: Path) -> dict[str, Any]:
+def _verify_after_restore(db: Database, settings: Settings, manifest: dict[str, Any]) -> dict[str, Any]:
     try:
         db.client.admin.command("ping")
     except Exception as exc:  # noqa: BLE001 - verification is explicit
         raise RuntimeError("MongoDB did not answer after the restore") from exc
-    expected = [entry.get("name") for entry in manifest.get("database", {}).get("collections", [])]
+    components = set(manifest.get("components") or COMPONENTS)
+    if "database" not in components:
+        # A photo-only or model-only archive leaves MongoDB untouched, so there is nothing to
+        # verify there and no claim is made about database contents.
+        return {"collections": 0, "imagePathsChecked": 0, "imagePathsMissing": 0}
+    expected = [entry.get("name") for entry in (manifest.get("database") or {}).get("collections", [])]
     present = set(db.list_collection_names())
     missing = [name for name in expected if name not in present]
     if missing:
@@ -654,14 +740,22 @@ def _apply_archive(db: Database, settings: Settings, archive_path: Path, manifes
     try:
         staging.mkdir(parents=True, exist_ok=True)
         _extract(archive_path, staging)
-        database_archive = staging / _safe_relative(manifest["database"]["archive"])
-        _restore_database(settings, database_archive)
+        components = set(manifest.get("components") or COMPONENTS)
+        # Excluded components are never swapped, emptied or overwritten: a partial archive only
+        # applies what it actually contains.
+        if "database" in components:
+            database = manifest.get("database") or {}
+            _restore_database(settings, staging / _safe_relative(database["archive"]))
         for key in (IMAGE_SUBDIR, ASSESSMENT_SUBDIR):
+            if key not in components:
+                continue
             staged = staging / _safe_relative(manifest["media"][key]["path"])
             _swap_directory(staged, settings.upload_dir / key, recovery / key)
-        ai_runtime = manifest.get("aiRuntime")
-        ai_files = _copy_ai_runtime_into(settings, staging / _safe_relative(ai_runtime["path"])) if ai_runtime else 0
-        verification = _verify_after_restore(db, settings, manifest, database_archive)
+        ai_files = 0
+        ai_runtime = manifest.get("aiRuntime") if "ai_runtime" in components else None
+        if ai_runtime is not None:
+            ai_files = _copy_ai_runtime_into(settings, staging / _safe_relative(ai_runtime["path"]))
+        verification = _verify_after_restore(db, settings, manifest)
         verification["aiRuntimeFiles"] = ai_files
         succeeded = True
         return verification
@@ -708,6 +802,7 @@ def _restore_locked(db: Database, settings: Settings, actor: dict[str, Any] | No
         audit.record(db, actor, "backup.restore", f"Restored backup {source_name}",
                      "backup", report["backupId"], {"sha256": report["sha256"], "safetyBackup": safety["name"]})
         return {"restored": True, "backupId": report["backupId"], "name": source_name,
+                "components": report["manifest"].get("components", list(COMPONENTS)),
                 "safetyBackup": {"id": safety["id"], "name": safety["name"]}, "verification": verification}
     except BaseException as exc:  # noqa: BLE001 - recover, report, then raise
         logger.exception("Restore of %s failed", source_name)
