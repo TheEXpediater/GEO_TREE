@@ -4,6 +4,7 @@ import okhttp3.MultipartBody
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Multipart
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Part
 import retrofit2.http.Path
@@ -53,6 +54,24 @@ interface GeoTreeApi {
         @Query("after_version") afterVersion: Long,
         @Query("limit") limit: Int = 200,
     ): LeafAssessmentChangesDto
+
+    // Field notes, maintenance checklists and reminders (Modules 3.4.16 / 3.4.17).
+    @GET("api/v1/maintenance/trees/{treeId}")
+    suspend fun treeMaintenance(@Path("treeId") treeId: String): TreeMaintenanceDto
+
+    /** mobileSyncId is the local note id, so a retried request is stored once on the server. */
+    @POST("api/v1/maintenance/trees/{treeId}/notes")
+    suspend fun createMaintenanceNote(@Path("treeId") treeId: String, @Body body: NoteCreateRequestDto): FieldNoteDto
+
+    @PATCH("api/v1/maintenance/plans/{planId}/items/{taskId}")
+    suspend fun updateMaintenanceItem(
+        @Path("planId") planId: String,
+        @Path("taskId") taskId: String,
+        @Body body: TaskUpdateRequestDto,
+    ): MaintenancePlanDto
+
+    @GET("api/v1/reminders")
+    suspend fun reminders(): ReminderListDto
 
     companion object {
         const val SERVICE_NAME = "geo-tree-api"

@@ -9,12 +9,9 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
-// Default servers. Release (client) builds talk to the hosted Render API; debug builds to the
-// LOCAL Docker backend through the emulator host alias. `-Pgeotree.baseUrl=...` overrides both, e.g.
-// `-Pgeotree.baseUrl=http://192.168.1.20:8000` for a debug build on a phone on the LAN. A release
-// build must use a hosted HTTPS server that is not a retired host (checked by verifyReleaseBaseUrl
-// below). The address is not editable in Settings; the login screen keeps a verified "Change server"
-// for development.
+// Release builds use the hosted Render API by default. Debug builds use the Android emulator alias
+// unless overridden by -Pgeotree.baseUrl (for example, the PC's LAN address for a physical-phone APK).
+// A release build must use a hosted HTTPS server that is not retired (checked below).
 val baseUrlOverride = findProperty("geotree.baseUrl") as String?
 val releaseBaseUrl = baseUrlOverride ?: "https://geo-tree.onrender.com"
 val localDeveloperProperties = Properties().apply {
@@ -36,6 +33,7 @@ val debugApplicationIdSuffixOverride = findProperty("geotree.debugApplicationIdS
 val versionCodeOverride = (findProperty("geotree.versionCode") as String?)?.toIntOrNull()
     ?: if (findProperty("geotree.versionCode") != null) throw GradleException("geotree.versionCode must be an integer") else null
 val versionNameOverride = findProperty("geotree.versionName") as String?
+val backendDefaultMigrationId = findProperty("geotree.backendDefaultMigrationId") as String? ?: ""
 
 /** Hosts that no longer serve GEO Tree (the former Hostinger VPS expired on 2026-10-19). */
 val retiredHosts = setOf("geotree.museuma7k9x3.tech", "geotree.museuma7k9x.tech")
@@ -92,7 +90,8 @@ android {
                 applicationIdSuffix = suffix
             }
             buildConfigField("String", "DEFAULT_BASE_URL", "\"$debugBaseUrl\"")
-            buildConfigField("String", "DEV_SERVER_HINT", "\"Emulator: http://10.0.2.2:8000\\nPhone on Wi-Fi: http://<laptop-LAN-IP>:8000\"")
+            buildConfigField("String", "DEV_SERVER_HINT", buildConfigString("Default server: $debugBaseUrl"))
+            buildConfigField("String", "BACKEND_DEFAULT_MIGRATION_ID", buildConfigString(backendDefaultMigrationId))
             buildConfigField("boolean", "DEV_LOGIN_PREFILL_ENABLED", devLoginPrefill.toString())
             buildConfigField("String", "DEV_LOGIN_EMAIL", buildConfigString(devLoginEmail))
             buildConfigField("String", "DEV_LOGIN_PASSWORD", buildConfigString(devLoginPassword))
@@ -103,6 +102,7 @@ android {
             signingConfigs.findByName("distribution")?.let { signingConfig = it }
             buildConfigField("String", "DEFAULT_BASE_URL", "\"$releaseBaseUrl\"")
             buildConfigField("String", "DEV_SERVER_HINT", "\"\"")
+            buildConfigField("String", "BACKEND_DEFAULT_MIGRATION_ID", "\"\"")
             buildConfigField("boolean", "DEV_LOGIN_PREFILL_ENABLED", "false")
             buildConfigField("String", "DEV_LOGIN_EMAIL", "\"\"")
             buildConfigField("String", "DEV_LOGIN_PASSWORD", "\"\"")

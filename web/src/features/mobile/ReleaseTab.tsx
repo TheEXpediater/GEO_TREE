@@ -18,13 +18,14 @@ function isPublished(release: LocalRelease): boolean {
 }
 
 /**
- * The current published release. The verified Android baseline is authoritative, so it is never
- * displaced by a newer unapproved candidate build that merely has a later timestamp.
+ * The current published release: the newest published build. Unapproved candidates are excluded by
+ * `isPublished`, and the verified baseline only stands in while it is the newest published build,
+ * so a newer approved model release is not hidden behind the baseline record.
  */
 function publishedRelease(releases: LocalRelease[]): LocalRelease | null {
-  return releases.find((release) => release.releaseType === "BASELINE" && isPublished(release))
-    ?? releases.find((release) => release.releaseType !== "BASELINE" && isPublished(release))
-    ?? null;
+  const published = releases.filter(isPublished);
+  if (!published.length) return null;
+  return [...published].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] ?? null;
 }
 
 function architectureOf(release: LocalRelease, models: LocalModelVersion[]): string {

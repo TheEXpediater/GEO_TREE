@@ -54,7 +54,13 @@ def report_data(db: Database, scope: str, ids: list[str], polygon: list[list[flo
     items = [{"id": t["id"], "treeCode": t.get("tree_code"), "latitude": t.get("latitude"), "longitude": t.get("longitude"), "accuracyMeters": t.get("accuracy_meters"), "altitudeMeters": t.get("altitude_meters"), "locationCapturedAt": t.get("location_captured_at"), "imageUrl": image_url(t.get("image_path")), "assessments": by_tree.get(t["id"], [])} for t in trees]
     counts = {"completed": sum(a["status"] == "COMPLETED" for values in by_tree.values() for a in values), "uncertain": sum(a["status"] == "UNCERTAIN" for values in by_tree.values() for a in values), "failed": sum(a["status"] == "FAILED" for values in by_tree.values() for a in values)}
     audit.record(db, actor, "assessment_report.generate", f"Generated {scope} assessment report for {len(items)} tree(s)", "tree", None, {"scope": scope, "treeCount": len(items), "result": "success"})
-    return {"scope": scope, "generatedAt": datetime.now(timezone.utc), "treeCount": len(items), "assessmentCounts": counts, "items": items}
+    generated_by = {
+        "displayName": actor.get("display_name") or actor.get("email") or "Unknown user",
+        "email": actor.get("email"),
+        "role": actor.get("role"),
+    }
+    return {"scope": scope, "generatedAt": datetime.now(timezone.utc), "generatedBy": generated_by,
+            "treeCount": len(items), "assessmentCounts": counts, "items": items}
 
 
 def area_count(db: Database, polygon: list[list[float]]) -> int:

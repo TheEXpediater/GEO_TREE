@@ -107,6 +107,7 @@ web/node_modules/
 backend/web_dist/
 
 # Root-level APK distribution files (kept locally for delivery/rollback; never commit)
+/*.apk.*
 /VANE*.apk
 /VANE*.apk.sha256
 /vane_v*.apk

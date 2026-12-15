@@ -1,6 +1,6 @@
-import { CheckCircle2, Circle, Download, FileText, Map as MapIcon, TreePine, Upload } from "lucide-react";
+import { CheckCircle2, Circle, Download, Eye, FileText, Map as MapIcon, Settings, TreePine, Upload } from "lucide-react";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import { useTrees } from "@/api/hooks";
 import type { Tree } from "@/api/types";
@@ -8,7 +8,8 @@ import { AuthImage } from "@/components/AuthImage";
 import { Button } from "@/components/ui/Button";
 import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from "@/components/ui/Display";
 import { SearchInput, Select } from "@/components/ui/Form";
-import { OverflowMenu, Pagination, Segmented, Table, Td, Th } from "@/components/ui/Navigation";
+import { OverflowMenu, Pagination, Segmented, Table, Td, Th, type MenuItem } from "@/components/ui/Navigation";
+import { ConfirmActionDialog } from "@/components/ui/Overlay";
 import { ImportDialog } from "@/features/offline-data-transfer/ImportDialog";
 import { exportTrees } from "@/features/offline-data-transfer/api";
 import { ReportDialog } from "@/features/assessment-reports/ReportDialog";
@@ -25,6 +26,7 @@ export function withQuery(path: string, params: Record<string, string>): string 
 }
 
 const ACCURACY_LABELS = { GOOD: "Good", ACCEPTABLE: "Acceptable", LOW: "Low" };
+const MAX_CODE_LIST = 8;
 
 export function AccuracyBadge({ tree }: { tree: Pick<Tree, "accuracyLevel" | "accuracyMeters"> }) {
   return <StatusBadge status={tree.accuracyLevel} label={`${ACCURACY_LABELS[tree.accuracyLevel]} · ${formatMeters(tree.accuracyMeters)}`} />;
@@ -59,6 +61,22 @@ function LatestAssessment({ tree }: { tree: Tree }) {
   );
 }
 
+/** A compact, normal-sized checkbox. Selection never navigates away from the list. */
+function SelectBox({ tree, selected, onChange, className = "" }: { tree: Tree; selected: boolean; onChange: (checked: boolean) => void; className?: string }) {
+  return (
+    <label className={`flex min-h-11 min-w-11 cursor-pointer items-center justify-center ${className}`}>
+      <input
+        type="checkbox"
+        aria-label={`Select ${tree.treeCode}`}
+        className="h-4 w-4 cursor-pointer accent-forest"
+        checked={selected}
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+    </label>
+  );
+}
+
 export function TreesPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -66,6 +84,9 @@ export function TreesPage() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [importOpen, setImportOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
   const superAdmin = isSuperAdminRole(user?.role);
   const [state, update] = useUrlState({ q: "", status: "active", photo: "", sort: "-createdAt", page: "1", pageSize: "10" });
   const [search, setSearch] = useSearchBox(state.q, (q) => { setSelectedIds([]); update({ q }); });
@@ -77,11 +98,62 @@ export function TreesPage() {
     page: Number(state.page),
     pageSize: Number(state.pageSize),
   });
-  async function exportSelection(ids: string[]) { try { await exportTrees(ids); toast.success("Tree data export started", `${ids.length} tree record(s)`); } catch (error) { toast.error("Export failed", (error as Error).message); } }
-  function actionsFor(tree: Tree) { return [
-    { label: "Export Tree Data", icon: Download, onSelect: () => void exportSelection([tree.id]) },
+
+  const selectedTrees = (trees.data?.items ?? []).filter((tree) => selectedIds.includes(tree.id));
+  const selectedCodes = selectedTrees.map((tree) => tree.treeCode);
+  const codeSummary = selectedCodes.length > MAX_CODE_LIST
+    ? `${selectedCodes.slice(0, MAX_CODE_LIST).join(", ")} +${selectedCodes.length - MAX_CODE_LIST} more`
+    : selectedCodes.join(", ");
+
+  function toggle(tree: Tree, checked: boolean) {
+    setSelectedIds((current) => checked ? [...new Set([...current, tree.id])] : current.filter((id) => id !== tree.id));
+  }
+
+  /**
+   * A click anywhere on ordinary row content toggles selection once. Interactive controls
+   * (checkbox, menu trigger, menu items) handle their own click and never toggle by bubbling.
+   */
+  function toggleFromRow(event: React.MouseEvent, tree: Tree) {
+    if (event.defaultPrevented) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest("a, button, input, label, [role='menu']")) return;
+    toggle(tree, !selectedIds.includes(tree.id));
+  }
+
+  function requestExport() {
+    if (!selectedIds.length) {
+      toast.error("Select tree records first", "Tick the box next to one or more trees, then choose Export Data again.");
+      return;
+    }
+    setExportError("");
+    setExportOpen(true);
+  }
+
+  async function runExport() {
+    setExporting(true);
+    setExportError("");
+    try {
+      await exportTrees(selectedIds);
+      toast.success("Export downloaded", `${selectedIds.length} tree record(s) as an Excel workbook.`);
+      setExportOpen(false);
+    } catch (error) {
+      setExportError((error as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const rowActions = (tree: Tree): MenuItem[] => [
+    { label: "View", icon: Eye, onSelect: () => navigate(`/trees/${tree.id}`) },
+    { label: "Export Tree Data", icon: Download, onSelect: () => { setSelectedIds([tree.id]); setExportError(""); setExportOpen(true); } },
     { label: "Generate Assessment Report", icon: FileText, onSelect: () => { setSelectedIds([tree.id]); setReportOpen(true); } },
-  ]; }
+  ];
+
+  const settingsItems: MenuItem[] = [
+    { label: selectedIds.length ? `Export Data (${selectedIds.length})` : "Export Data", icon: Download, onSelect: requestExport },
+    { label: "Import Data", icon: Upload, onSelect: () => setImportOpen(true) },
+    { label: "Generate Report", icon: FileText, onSelect: () => setReportOpen(true) },
+  ];
 
   return (
     <div className="space-y-6">
@@ -90,7 +162,10 @@ export function TreesPage() {
         title="Tree records"
         description="Trees registered and geotagged with the Android field app. GPS coordinates are field evidence and cannot be edited here. Data packages are assembled online and can be opened offline after download."
         actions={
-          <div className="flex gap-2"><Button variant="secondary" icon={Download} disabled={!selectedIds.length} aria-label="Export selected tree records" onClick={() => void exportSelection(selectedIds)}>Export Data{selectedIds.length ? ` (${selectedIds.length})` : ""}</Button><Button variant="secondary" icon={Upload} onClick={() => setImportOpen(true)}>Import Data</Button><Button variant="primary" icon={MapIcon} onClick={() => navigate(withQuery("/trees/map", { status: state.status === "active" ? "" : state.status, q: state.q }))}>View Map</Button></div>
+          <div className="flex items-center gap-2">
+            <Button variant="primary" icon={MapIcon} onClick={() => navigate(withQuery("/trees/map", { status: state.status === "active" ? "" : state.status, q: state.q }))}>View Map</Button>
+            <OverflowMenu label="Tree data actions" triggerIcon={Settings} items={settingsItems} />
+          </div>
         }
       />
       <Card data-tour="tree-records">
@@ -117,7 +192,6 @@ export function TreesPage() {
             </Select>
           </div>
         </div>
-        {selectedIds.length ? <div className="flex flex-wrap items-center gap-2 border-b border-line bg-cream px-4 py-3"><strong>{selectedIds.length} selected on this page</strong><Button size="sm" icon={Download} onClick={() => void exportSelection(selectedIds)}>Export selected data</Button><Button size="sm" icon={FileText} onClick={() => setReportOpen(true)}>Assessment report</Button><Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>Clear selection</Button></div> : null}
 
         {trees.isLoading ? (
           <div className="space-y-3 p-4" aria-busy="true" aria-label="Loading trees">
@@ -138,7 +212,18 @@ export function TreesPage() {
               <Table label="Tree records">
                 <thead>
                   <tr>
-                    <Th><input aria-label="Select all trees on this page" type="checkbox" checked={trees.data.items.length > 0 && trees.data.items.every(t => selectedIds.includes(t.id))} onChange={e => { const pageIds = trees.data!.items.map(t => t.id); setSelectedIds(e.target.checked ? Array.from(new Set([...selectedIds, ...pageIds])) : selectedIds.filter(id => !pageIds.includes(id))); }} /></Th>
+                    <Th>
+                      <input
+                        aria-label="Select all trees on this page"
+                        type="checkbox"
+                        className="h-4 w-4 cursor-pointer accent-forest"
+                        checked={trees.data.items.length > 0 && trees.data.items.every((t) => selectedIds.includes(t.id))}
+                        onChange={(e) => {
+                          const pageIds = trees.data!.items.map((t) => t.id);
+                          setSelectedIds(e.target.checked ? Array.from(new Set([...selectedIds, ...pageIds])) : selectedIds.filter((id) => !pageIds.includes(id)));
+                        }}
+                      />
+                    </Th>
                     <Th>Tree</Th>
                     <Th>Location</Th>
                     <Th>GPS accuracy</Th>
@@ -150,15 +235,15 @@ export function TreesPage() {
                 </thead>
                 <tbody className={trees.isFetching ? "opacity-70 transition-opacity" : undefined}>
                   {trees.data.items.map((tree) => (
-                    <tr key={tree.id} className="cursor-pointer transition-colors hover:bg-cream" onClick={(event) => { if ((event.target as HTMLElement).closest("button,a,input,label,[role=menu]")) return; navigate(`/trees/${tree.id}`); }}>
-                      <Td className="!p-0" onClick={e => e.stopPropagation()}><label className="flex min-h-12 min-w-12 cursor-pointer items-center justify-center p-3"><input aria-label={`Select ${tree.treeCode}`} type="checkbox" className="h-5 w-5" checked={selectedIds.includes(tree.id)} onChange={e => setSelectedIds(current => e.target.checked ? [...new Set([...current, tree.id])] : current.filter(id => id !== tree.id))} /></label></Td>
+                    <tr key={tree.id} onClick={(event) => toggleFromRow(event, tree)} className="cursor-pointer transition-colors hover:bg-cream">
+                      <Td className="!p-0">
+                        <SelectBox tree={tree} selected={selectedIds.includes(tree.id)} onChange={(checked) => toggle(tree, checked)} />
+                      </Td>
                       <Td>
                         <div className="flex items-center gap-3">
                           <AuthImage src={tree.imageUrl} alt={`Tree ${tree.treeCode}`} className="h-11 w-11 shrink-0 rounded-lg" />
                           <div className="min-w-0">
-                            <Link to={`/trees/${tree.id}`} onClick={(e) => e.stopPropagation()} className="font-mono text-[13px] font-semibold text-forest hover:underline">
-                              {tree.treeCode}
-                            </Link>
+                            <span className="font-mono text-[13px] font-semibold text-forest">{tree.treeCode}</span>
                             <div className="mt-1 flex flex-wrap gap-1">
                               {tree.archived ? <Badge tone="neutral">Archived</Badge> : null}
                             </div>
@@ -174,7 +259,7 @@ export function TreesPage() {
                       <Td className="text-[13px]"><LatestAssessment tree={tree} /></Td>
                       <Td><Completeness tree={tree} /></Td>
                       <Td className="whitespace-nowrap text-[13px] text-ink-muted">{formatDate(tree.createdAt)}</Td>
-                      <Td align="right"><OverflowMenu stopPropagation label={`Actions for ${tree.treeCode}`} items={actionsFor(tree)} /></Td>
+                      <Td align="right"><OverflowMenu stopPropagation label={`Actions for ${tree.treeCode}`} items={rowActions(tree)} /></Td>
                     </tr>
                   ))}
                 </tbody>
@@ -182,15 +267,17 @@ export function TreesPage() {
             </div>
             <ul className="divide-y divide-line md:hidden">
               {trees.data.items.map((tree) => (
-                <li key={tree.id}>
-                  <div className="flex items-start gap-3 p-4">
-                    <label className="flex min-h-12 min-w-12 cursor-pointer items-center justify-center" onClick={e => e.stopPropagation()}><input type="checkbox" className="h-5 w-5" aria-label={`Select ${tree.treeCode}`} checked={selectedIds.includes(tree.id)} onChange={e => setSelectedIds(current => e.target.checked ? [...new Set([...current, tree.id])] : current.filter(id => id !== tree.id))} /></label>
-                    <Link to={`/trees/${tree.id}`} className="flex min-w-0 flex-1 gap-3 transition-colors hover:bg-cream">
-                      <AuthImage src={tree.imageUrl} alt={`Tree ${tree.treeCode}`} className="h-16 w-16 shrink-0 rounded-lg" />
-                      <div className="min-w-0 flex-1 space-y-1"><span className="font-mono text-[13px] font-semibold text-forest">{tree.treeCode}</span><AccuracyBadge tree={tree} /><div className="text-[13px]"><LatestAssessment tree={tree} /></div></div>
-                    </Link>
-                    <OverflowMenu label={`Actions for ${tree.treeCode}`} items={actionsFor(tree)} />
+                <li key={tree.id} onClick={(event) => toggleFromRow(event, tree)} className="flex cursor-pointer items-start gap-2 p-4">
+                  <SelectBox tree={tree} selected={selectedIds.includes(tree.id)} onChange={(checked) => toggle(tree, checked)} className="-ml-2" />
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <AuthImage src={tree.imageUrl} alt={`Tree ${tree.treeCode}`} className="h-14 w-14 shrink-0 rounded-lg" />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <span className="font-mono text-[13px] font-semibold text-forest">{tree.treeCode}</span>
+                      <AccuracyBadge tree={tree} />
+                      <div className="text-[13px]"><LatestAssessment tree={tree} /></div>
+                    </div>
                   </div>
+                  <OverflowMenu stopPropagation label={`Actions for ${tree.treeCode}`} items={rowActions(tree)} />
                 </li>
               ))}
             </ul>
@@ -200,6 +287,28 @@ export function TreesPage() {
           </>
         ) : null}
       </Card>
+
+      <ConfirmActionDialog
+        open={exportOpen}
+        onCancel={() => { if (!exporting) { setExportOpen(false); setExportError(""); } }}
+        onConfirm={() => void runExport()}
+        busy={exporting}
+        error={exportError}
+        title="Export Data"
+        description="Creates a downloadable workbook from the selected tree records."
+        confirmLabel="Confirm Export"
+        summary={[
+          { label: "Selected trees", value: `${selectedIds.length}` },
+          { label: "Tree codes", value: codeSummary || "None" },
+          { label: "Includes", value: "Tree records, coordinates, assessment history, related activity log entries, tag references" },
+          { label: "Format", value: "Excel workbook (.xlsx)" },
+          { label: "Images", value: "Not included — image references only" },
+        ]}
+        warning="The workbook is a copy of the selected records. It does not change any tree."
+      >
+        <p>Only the selected trees are exported. Choose Cancel to keep the current records untouched.</p>
+      </ConfirmActionDialog>
+
       <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} superAdmin={superAdmin} onComplete={() => { setSelectedIds([]); void trees.refetch(); }} />
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} ids={selectedIds} />
     </div>

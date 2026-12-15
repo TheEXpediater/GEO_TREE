@@ -87,6 +87,8 @@ class SyncEngine(
      * failure never fails the sync, and assessments never wait for it.
      */
     private val modelUpdate: (suspend () -> Unit)? = null,
+    /** Uploads queued field-note work and refreshes the local reminders. Best effort. */
+    private val maintenanceSync: (suspend () -> Unit)? = null,
 ) {
     private val mutex = Mutex()
 
@@ -98,6 +100,7 @@ class SyncEngine(
             if (outcome is SyncOutcome.Completed) {
                 preferences.setLastSuccessfulSyncAt(clock())
                 refreshModel()
+                refreshMaintenance()
             }
         } finally {
             tracker.finished(outcome)
@@ -112,6 +115,16 @@ class SyncEngine(
             throw e
         } catch (e: Exception) {
             // The current on-device model stays active.
+        }
+    }
+
+    private suspend fun refreshMaintenance() {
+        try {
+            maintenanceSync?.invoke()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Saved notes, checklists and their alarms stay usable offline.
         }
     }
 

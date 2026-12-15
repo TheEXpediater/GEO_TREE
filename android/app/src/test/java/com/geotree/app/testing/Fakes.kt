@@ -24,8 +24,14 @@ import com.geotree.app.data.remote.LeafAssessmentChangesDto
 import com.geotree.app.data.remote.LeafAssessmentRecordDto
 import com.geotree.app.data.remote.LeafAssessmentSyncRequestDto
 import com.geotree.app.data.remote.LeafAssessmentSyncResponseDto
+import com.geotree.app.data.remote.FieldNoteDto
 import com.geotree.app.data.remote.LoginRequestDto
 import com.geotree.app.data.remote.LoginResponseDto
+import com.geotree.app.data.remote.MaintenancePlanDto
+import com.geotree.app.data.remote.NoteCreateRequestDto
+import com.geotree.app.data.remote.ReminderListDto
+import com.geotree.app.data.remote.TaskUpdateRequestDto
+import com.geotree.app.data.remote.TreeMaintenanceDto
 import com.geotree.app.data.remote.TreeChangesDto
 import com.geotree.app.data.remote.TreeDto
 import com.geotree.app.data.remote.TreeSyncRequestDto
@@ -140,6 +146,17 @@ class FakeGeoTreeServer : GeoTreeApi {
     }
 
     override suspend fun me(): UserDto = UserDto("admin@gmail.com", "Development Admin")
+
+    // Modules 3.4.16 / 3.4.17: an empty maintenance contract is enough for the sync tests.
+    override suspend fun treeMaintenance(treeId: String): TreeMaintenanceDto = TreeMaintenanceDto(treeId)
+
+    override suspend fun createMaintenanceNote(treeId: String, body: NoteCreateRequestDto): FieldNoteDto =
+        FieldNoteDto(id = body.mobileSyncId ?: "note-1", treeId = treeId, content = body.content, authorName = "Development Admin")
+
+    override suspend fun updateMaintenanceItem(planId: String, taskId: String, body: TaskUpdateRequestDto): MaintenancePlanDto =
+        MaintenancePlanDto(id = planId, treeId = trees.values.firstOrNull()?.id ?: "tree-1", items = emptyList())
+
+    override suspend fun reminders(): ReminderListDto = ReminderListDto()
 
     override suspend fun syncTree(body: TreeSyncRequestDto): TreeSyncResponseDto {
         syncCalls++

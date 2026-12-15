@@ -10,6 +10,7 @@ import { LoginPage } from "./features/auth/LoginPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { ImagesPage } from "./features/images/ImagesPage";
 import { HelpCenterPage } from "./features/help/HelpCenterPage";
+import { RemindersPage } from "./features/notifications-reminders/RemindersPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { TagsPage } from "./features/tags/TagsPage";
 import { TreesPage } from "./features/trees/TreesPage";
@@ -41,6 +42,12 @@ function MobileSettingsRedirect() {
   const requested = new URLSearchParams(location.search).get("tab");
   const tab = requested === "model" || requested === "release" ? `?tab=${requested}` : "";
   return <Navigate to={`/settings${tab}`} replace />;
+}
+
+/** Reminders are readable by every signed-in user; only Admins change them. */
+function RemindersRoute() {
+  const { user } = useAuth();
+  return <RemindersPage canManage={isAdminRole(user?.role)} />;
 }
 
 /** Super Admin-only pages render an explanation instead of privileged content for normal Admins. */
@@ -77,6 +84,7 @@ export function App() {
         <Route path="trees/:treeId" element={<Lazy><TreeDetailPage /></Lazy>} />
         <Route path="field-evidence/map" element={<Lazy><EvidenceMapPage /></Lazy>} />
         <Route path="assessments" element={<AssessmentsPage />} />
+        <Route path="reminders" element={<RemindersRoute />} />
         <Route path="tags" element={<TagsPage />} />
         <Route path="images" element={<ImagesPage />} />
         <Route path="help" element={<HelpCenterPage />} />

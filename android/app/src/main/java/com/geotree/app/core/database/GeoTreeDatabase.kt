@@ -7,10 +7,18 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [TreeEntity::class, LeafAssessmentEntity::class], version = 4, exportSchema = true)
+@Database(
+    entities = [
+        TreeEntity::class, LeafAssessmentEntity::class, MaintenancePlanEntity::class,
+        FieldNoteEntity::class, ReminderEntity::class, PendingMaintenanceEntity::class,
+    ],
+    version = 5,
+    exportSchema = true,
+)
 abstract class GeoTreeDatabase : RoomDatabase() {
     abstract fun treeDao(): TreeDao
     abstract fun leafAssessmentDao(): LeafAssessmentDao
+    abstract fun fieldNotesDao(): FieldNotesDao
 
     companion object {
         /** v2 adds local leaf-assessment history. The trees table is untouched. */
@@ -75,11 +83,36 @@ abstract class GeoTreeDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) = MIGRATION_3_4_SQL.forEach(db::execSQL)
         }
 
+        /**
+         * v5 adds the maintenance cache, field-note cache, reminder cache and the maintenance
+         * outbox (Modules 3.4.16 / 3.4.17). Existing trees and assessments are untouched.
+         */
+        val MIGRATION_4_5_SQL: List<String> = listOf(
+            "CREATE TABLE IF NOT EXISTS `maintenance_plans` (`planId` TEXT NOT NULL, `treeId` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, `source` TEXT NOT NULL, `assessmentId` TEXT, `payloadJson` TEXT NOT NULL, " +
+                "`updatedAt` INTEGER NOT NULL, PRIMARY KEY(`planId`))",
+            "CREATE INDEX IF NOT EXISTS `index_maintenance_plans_treeId` ON `maintenance_plans` (`treeId`)",
+            "CREATE TABLE IF NOT EXISTS `field_notes_cache` (`noteId` TEXT NOT NULL, `treeId` TEXT NOT NULL, " +
+                "`content` TEXT NOT NULL, `authorName` TEXT, `createdAt` INTEGER NOT NULL, `syncStatus` TEXT NOT NULL, " +
+                "`lastError` TEXT, PRIMARY KEY(`noteId`))",
+            "CREATE INDEX IF NOT EXISTS `index_field_notes_cache_treeId` ON `field_notes_cache` (`treeId`)",
+            "CREATE TABLE IF NOT EXISTS `reminders_cache` (`reminderId` TEXT NOT NULL, `category` TEXT NOT NULL, " +
+                "`title` TEXT NOT NULL, `message` TEXT NOT NULL, `treeId` TEXT NOT NULL, `treeCode` TEXT, " +
+                "`dueAt` INTEGER, `scheduled` INTEGER NOT NULL, PRIMARY KEY(`reminderId`))",
+            "CREATE TABLE IF NOT EXISTS `maintenance_outbox` (`id` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                "`treeId` TEXT NOT NULL, `planId` TEXT, `taskId` TEXT, `payloadJson` TEXT NOT NULL, " +
+                "`createdAt` INTEGER NOT NULL, `attempts` INTEGER NOT NULL, `lastError` TEXT, PRIMARY KEY(`id`))",
+        )
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) = MIGRATION_4_5_SQL.forEach(db::execSQL)
+        }
+
         fun build(context: Context): GeoTreeDatabase =
             Room.databaseBuilder(context, GeoTreeDatabase::class.java, "geo_tree.db")
                 // Schema changes must ship explicit Migration objects (schemas/ is exported).
                 // Never fall back to destructive migration: field records must not be wiped.
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

@@ -140,6 +140,7 @@ fun TreeDetailScreen(
     onCenterOnMap: (String) -> Unit,
     onNavigate: (String) -> Unit,
     onAssessLeaf: (String) -> Unit,
+    onOpenNotes: (String) -> Unit,
     onOpenAssessment: (String) -> Unit,
     /** True when returning from a result page via "View History". */
     scrollToHistory: Boolean = false,
@@ -167,6 +168,12 @@ fun TreeDetailScreen(
                 title = { Text((load as? TreeLoad.Loaded)?.tree?.treeCode ?: "Tree") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                },
+                actions = {
+                    // Module 3.4.16: field notes and the maintenance checklist, for this tree only.
+                    IconButton(onClick = { onOpenNotes(treeId) }, modifier = Modifier.testTag("tree_notes")) {
+                        Icon(painterResource(R.drawable.ic_notes), contentDescription = "Notes")
+                    }
                 },
             )
         },

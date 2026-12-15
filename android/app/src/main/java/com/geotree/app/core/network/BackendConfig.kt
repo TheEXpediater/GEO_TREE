@@ -34,6 +34,26 @@ class BackendConfig(
     }
 
     /**
+     * Applies a build-specific default-server change once, removing only a saved server override.
+     * The session and all other local account/offline data share this DataStore but are untouched.
+     */
+    suspend fun migrateSavedOverrideToBuildDefaultOnce(migrationId: String): Boolean {
+        val safeId = migrationId.trim().lowercase()
+        if (safeId.isBlank() || !safeId.matches(Regex("[a-z0-9_]+"))) return false
+        val completed = booleanPreferencesKey("backend_default_migration_$safeId")
+        var removed = false
+        dataStore.edit { prefs ->
+            if (prefs[completed] == true) return@edit
+            if (prefs[BASE_URL] != null) {
+                prefs.remove(BASE_URL)
+                removed = true
+            }
+            prefs[completed] = true
+        }
+        return removed
+    }
+
+    /**
      * One-time upgrade step for hosted builds. Older test APKs could have saved a development
      * server (emulator 10.0.2.2, localhost, or a laptop on a private LAN); that override would keep
      * a hosted-default APK stuck on a computer that is no longer running. If this build's default

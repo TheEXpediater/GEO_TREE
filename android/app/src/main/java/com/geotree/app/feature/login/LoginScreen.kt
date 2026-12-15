@@ -21,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -124,18 +127,24 @@ fun LoginScreen(onSignedIn: () -> Unit, reauth: Boolean = false, onBack: (() -> 
             }
             Spacer(Modifier.height(16.dp))
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = Color(0xFFFFFDF7),
-                contentColor = GeoColors.Charcoal,
-                shadowElevation = 5.dp,
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCE4D1)),
-                modifier = Modifier.fillMaxWidth().testTag("login_form_card"),
+            CompositionLocalProvider(
+                LocalTextSelectionColors provides TextSelectionColors(
+                    handleColor = GeoColors.Forest,
+                    backgroundColor = GeoColors.Forest.copy(alpha = 0.22f),
+                ),
             ) {
-                Column(
-                    Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = Color(0xFFFFFDF7),
+                    contentColor = GeoColors.Charcoal,
+                    shadowElevation = 5.dp,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDCE4D1)),
+                    modifier = Modifier.fillMaxWidth().testTag("login_form_card"),
                 ) {
+                    Column(
+                        Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                     Text("Sign in", style = MaterialTheme.typography.titleLarge, color = GeoColors.ForestDeep)
 
                     OutlinedTextField(
@@ -215,6 +224,7 @@ fun LoginScreen(onSignedIn: () -> Unit, reauth: Boolean = false, onBack: (() -> 
                             Text("Sign In", style = MaterialTheme.typography.titleSmall)
                         }
                     }
+                    }
                 }
             }
 
@@ -249,10 +259,25 @@ private fun BrandHeader() {
 
 @Composable
 private fun loginFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = GeoColors.Charcoal,
+    unfocusedTextColor = GeoColors.Charcoal,
+    disabledTextColor = GeoColors.Stone,
+    errorTextColor = GeoColors.Charcoal,
+    focusedContainerColor = Color(0xFFFFFEFA),
+    unfocusedContainerColor = Color(0xFFFFFEFA),
+    disabledContainerColor = Color(0xFFF4F1E8),
+    errorContainerColor = Color(0xFFFFFEFA),
+    focusedPlaceholderColor = Color(0xFF73786F),
+    unfocusedPlaceholderColor = Color(0xFF73786F),
+    disabledPlaceholderColor = Color(0xFF858A81),
+    errorPlaceholderColor = Color(0xFF73786F),
     focusedBorderColor = GeoColors.Forest,
     unfocusedBorderColor = Color(0xFFC9D3C2),
     focusedLabelColor = GeoColors.Forest,
+    unfocusedLabelColor = GeoColors.Charcoal,
+    disabledLabelColor = GeoColors.Stone,
     cursorColor = GeoColors.Forest,
+    errorCursorColor = MaterialTheme.colorScheme.error,
     focusedLeadingIconColor = GeoColors.Forest,
     unfocusedLeadingIconColor = GeoColors.Moss,
     errorBorderColor = MaterialTheme.colorScheme.error,

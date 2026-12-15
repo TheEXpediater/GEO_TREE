@@ -129,7 +129,7 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
-export function OverflowMenu({ items, label, stopPropagation = false }: { items: MenuItem[]; label: string; stopPropagation?: boolean }) {
+export function OverflowMenu({ items, label, stopPropagation = false, triggerIcon: TriggerIcon = MoreVertical }: { items: MenuItem[]; label: string; stopPropagation?: boolean; triggerIcon?: LucideIcon }) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState({ top: 0, left: 0 });
   const menuId = useId();
@@ -185,7 +185,7 @@ export function OverflowMenu({ items, label, stopPropagation = false }: { items:
     <div ref={root} className="relative" onKeyDown={onKey}>
       <IconButton
         ref={trigger}
-        icon={MoreVertical}
+        icon={TriggerIcon}
         label={label}
         size="sm"
         data-menu-trigger

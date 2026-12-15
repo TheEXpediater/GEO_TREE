@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { ApiError } from "@/api/client";
+import { isAdminRole, useAuth } from "@/auth/AuthContext";
 import { useArchiveTree, useAssessments, useDeleteTreeImage, useReplaceTreeImage, useTree, useUpdateTree, type TreeEdit } from "@/api/hooks";
 import type { Tree } from "@/api/types";
 import { AuthImage } from "@/components/AuthImage";
@@ -13,6 +14,7 @@ import { Field, Input, Textarea } from "@/components/ui/Form";
 import { ConfirmDialog } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
 import { ReportDialog } from "@/features/assessment-reports/ReportDialog";
+import { FieldNotesPanel } from "@/features/field-notes-maintenance/FieldNotesPanel";
 import { formatCoordinate, formatDateTime, formatMeters, formatPercent, formatRelative } from "@/lib/format";
 
 import { AccuracyBadge } from "./TreesPage";
@@ -84,6 +86,7 @@ export function TreeDetailPage() {
 
 function TreeDetail({ tree }: { tree: Tree }) {
   const toast = useToast();
+  const { user } = useAuth();
   const archive = useArchiveTree(tree.id);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -155,6 +158,8 @@ function TreeDetail({ tree }: { tree: Tree }) {
           <HistoryCard tree={tree} />
         </div>
       </div>
+
+      <FieldNotesPanel treeId={tree.id} canManage={isAdminRole(user?.role)} />
 
       <ConfirmDialog
         open={confirmArchive}

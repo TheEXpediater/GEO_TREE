@@ -109,6 +109,21 @@ class BackendConfigMigrationTest {
     }
 
     @Test
+    fun `build-specific server migration clears only the saved endpoint once`() = runTest {
+        val prefs = store()
+        val sessionStore = SessionStore(prefs)
+        val session = Session("token", "user@gmail.com", 1_900_000_000_000)
+        sessionStore.save(session)
+        val config = BackendConfig(prefs, "http://192.168.100.55:8000")
+        config.save("http://10.0.2.2:8000")
+
+        assertTrue(config.migrateSavedOverrideToBuildDefaultOnce("vane_v20_2_lan"))
+        assertEquals("http://192.168.100.55:8000", config.current())
+        assertFalse(config.migrateSavedOverrideToBuildDefaultOnce("vane_v20_2_lan"))
+        assertEquals(session, sessionStore.current())
+    }
+
+    @Test
     fun `a saved server on the retired VPS host falls back to the build default`() = runTest {
         val config = BackendConfig(store(), hosted)
         config.save("https://geotree.museuma7k9x3.tech")

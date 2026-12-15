@@ -26,10 +26,12 @@ import com.geotree.app.core.sync.SyncScheduler
 import com.geotree.app.core.sync.SyncStatusTracker
 import com.geotree.app.data.repository.AuthRepository
 import com.geotree.app.data.repository.ConditionStyleRepository
+import com.geotree.app.data.repository.FieldNotesRepository
 import com.geotree.app.data.repository.LeafAssessmentRepository
 import com.geotree.app.data.repository.LocalImageReader
 import com.geotree.app.data.repository.TreeRepository
 import com.geotree.app.feature.locator.map.Basemap
+import com.geotree.app.feature.notifications.ReminderNotifications
 import com.geotree.app.feature.locator.map.ConditionStyleStore
 import com.geotree.app.feature.locator.map.MapSourceSettings
 import com.geotree.app.feature.locator.map.OfflineMapInstaller
@@ -102,6 +104,19 @@ class AppContainer(context: Context) {
     }
 
 
+    /** Local reminder notifications (Module 3.4.17); schedules work without a network. */
+    val reminderNotifications = ReminderNotifications(appContext)
+
+    /** Field notes, maintenance checklists and the reminder cache (Modules 3.4.16 / 3.4.17). */
+    val fieldNotesRepository: FieldNotesRepository by lazy {
+        FieldNotesRepository(
+            dao = database.fieldNotesDao(),
+            api = apiProvider::api,
+            notifications = reminderNotifications,
+            currentUserName = { sessionStore.current()?.let { it.displayName ?: it.email } },
+        )
+    }
+
     val syncStatusTracker = SyncStatusTracker()
     val syncPreferences = SyncPreferences(preferences)
     val syncEngine: SyncEngine by lazy {
@@ -109,6 +124,7 @@ class AppContainer(context: Context) {
             treeRepository, apiProvider::api, sessionStore, syncPreferences, syncStatusTracker,
             leafAssessments = leafAssessmentRepository,
             modelUpdate = { leafModelUpdater.refresh() },
+            maintenanceSync = { fieldNotesRepository.syncWithServer() },
         )
     }
     val syncScheduler = SyncScheduler(appContext)

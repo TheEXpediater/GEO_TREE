@@ -19,6 +19,7 @@ from pymongo.database import Database
 from pymongo.errors import DuplicateKeyError
 
 from app.core.errors import ApiError
+from app.modules.field_notes_maintenance import service as maintenance
 from app.repositories import leaf_assessment_repository, tree_repository
 from app.schemas.leaf_assessment import LeafAssessmentSyncRequest
 
@@ -96,7 +97,11 @@ def sync_assessment(db: Database, request: LeafAssessmentSyncRequest, user_email
     except DuplicateKeyError:
         # Lost a race with the same assessment sent twice at once: the stored one decides.
         return _unchanged_or_conflict(leaf_assessment_repository.find_by_id(db, assessment_id), incoming)
-    return "created", leaf_assessment_repository.find_by_id(db, assessment_id)
+    stored = leaf_assessment_repository.find_by_id(db, assessment_id)
+    # Module 3.4.16: a completed Spotting or Powdery Mildew result suggests a maintenance checklist.
+    # The helper is idempotent and never raises into the sync path.
+    maintenance.generate_for_assessment(db, stored)
+    return "created", stored
 
 
 def _unchanged_or_conflict(existing: dict[str, Any], incoming: dict[str, Any]) -> tuple[str, dict[str, Any]]:

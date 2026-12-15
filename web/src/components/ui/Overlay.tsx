@@ -94,6 +94,74 @@ export function Dialog({ open, onClose, title, description, children, footer, si
   );
 }
 
+export interface ConfirmSummaryRow {
+  label: string;
+  value: ReactNode;
+}
+
+/**
+ * The one confirmation pattern for Web Admin actions that create, change, download or import data.
+ *
+ * It explains the operation, lists what is affected, and names the action on the button. It is a
+ * courtesy before the request; the API still enforces every permission and validation rule.
+ */
+export function ConfirmActionDialog({ open, onCancel, onConfirm, title, description, summary = [], warning, confirmLabel, cancelLabel = "Cancel", warningTone = false, busy = false, error, confirmDisabled = false, children }: {
+  open: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+  title: string;
+  description?: ReactNode;
+  summary?: ConfirmSummaryRow[];
+  warning?: ReactNode;
+  confirmLabel: string;
+  cancelLabel?: string;
+  warningTone?: boolean;
+  busy?: boolean;
+  error?: string;
+  confirmDisabled?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onClose={busy ? () => undefined : onCancel}
+      dismissible={!busy}
+      size="sm"
+      title={title}
+      description={description}
+      footer={
+        <>
+          <Button onClick={onCancel} disabled={busy} data-autofocus>{cancelLabel}</Button>
+          <Button variant={warningTone ? "danger" : "primary"} onClick={onConfirm} loading={busy} disabled={busy || confirmDisabled}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {warning ? (
+          <div className={cn("flex gap-2 rounded-lg px-3 py-2 text-[13px]", warningTone ? "bg-danger-soft text-danger" : "bg-amber-soft text-amber")}>
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+            <div>{warning}</div>
+          </div>
+        ) : null}
+        {summary.length ? (
+          <dl className="divide-y divide-line overflow-hidden rounded-lg border border-line text-[13px]">
+            {summary.map((row) => (
+              <div key={row.label} className="flex items-start justify-between gap-3 px-3 py-2">
+                <dt className="shrink-0 text-ink-muted">{row.label}</dt>
+                <dd className="min-w-0 break-words text-right font-medium text-ink">{row.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {children ? <div className="space-y-2 text-sm text-ink-muted">{children}</div> : null}
+        {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+      </div>
+    </Dialog>
+  );
+}
+
 export function ConfirmDialog({ open, onCancel, onConfirm, title, children, confirmLabel, tone = "danger", busy = false }: {
   open: boolean;
   onCancel: () => void;

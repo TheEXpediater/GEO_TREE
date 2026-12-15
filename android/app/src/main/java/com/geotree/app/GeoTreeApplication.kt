@@ -22,6 +22,9 @@ class GeoTreeApplication : Application(), ImageLoaderFactory {
         container.applicationScope.launch { container.leafAssessmentRepository.failInterrupted() }
         // Installs and verifies the bundled on-device leaf model now, so the first scan is fast.
         container.applicationScope.launch(Dispatchers.IO) { container.leafClassifier.status() }
+        // Module 3.4.17: restore the local reminders after a process restart (no network needed).
+        container.reminderNotifications.ensureChannel()
+        container.applicationScope.launch(Dispatchers.IO) { container.fieldNotesRepository.rescheduleSavedReminders() }
     }
 
     /** Coil shares the API's OkHttp client so server images carry the session token. */

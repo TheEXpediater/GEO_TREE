@@ -85,9 +85,16 @@ export function ModelTab() {
   if (releases.error) return <ErrorState error={releases.error} onRetry={() => releases.refetch()} />;
 
   const pageItems = rows.slice((page - 1) * pageSize, page * pageSize);
+  const bundledVersion = localVersions.data?.bundledAndroidModel?.version ?? null;
+  const newestVersion = rows[0]?.version ?? null;
   return (
     <Card>
-      <CardHeader icon={BrainCircuit} title="Model versions" description="Read-only version history for the finalized classifier." />
+      <CardHeader icon={BrainCircuit} title="Model versions" description="Read-only version history for the finalized classifier."
+        action={<span className="text-2xs font-semibold uppercase tracking-wider text-ink-faint">{bundledVersion ? `Android APK model v${bundledVersion}` : "Android APK model unknown"}</span>} />
+      <p className="border-b border-line px-5 py-3 text-[13px] text-ink-muted">
+        Bundled Model is the version baked into the Android APK assets. Status is the release or approval state of that version — it is not the model used for Web inference.
+        {bundledVersion === null && newestVersion !== null ? ` The newest recorded version is v${newestVersion}, but no bundled Android model was detected.` : ""}
+      </p>
       {rows.length === 0 ? (
         <EmptyState className="m-4" title="No model versions recorded" description="Versions appear here after a training run is registered." />
       ) : (

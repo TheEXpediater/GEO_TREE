@@ -69,7 +69,25 @@ def _csv_row_count(data: bytes) -> int:
     return max(0, sum(1 for _ in csv.reader(io.StringIO(data.decode("utf-8-sig")))) - 1)
 
 
-def export_package(db: Database, ids: list[str], actor: dict) -> bytes:
+TREE_FIELD_TYPES = {"latitude": float, "longitude": float, "accuracy_meters": float, "altitude_meters": float,
+                    "age": int, "yearly_yield": float}
+TREE_DATE_FIELDS = {"location_captured_at", "created_at", "updated_at", "archived_at"}
+TREE_BOOL_FIELDS = {"archived"}
+TREE_LIST_FIELDS = {"tag_ids"}
+ASSESSMENT_FIELD_TYPES = {"confidence": float, "model_version": int}
+ASSESSMENT_DATE_FIELDS = {"created_at", "completed_at", "updated_at"}
+ASSESSMENT_FIELDS = {"assessment_id", "tree_id", "status", "class_id", "class_name", "confidence", "model_name",
+                     "model_display_name", "model_version", "error_code", "created_at", "completed_at", "updated_at"}
+
+TREE_COLUMNS = [*list(_TREE_FIELDS), "image_ref", "image_available_at_source"]
+ASSESSMENT_COLUMNS = sorted(ASSESSMENT_FIELDS | {"image_ref", "image_available_at_source"})
+LOG_COLUMNS = ["id", "at", "actor_email", "actor_role", "action", "summary", "target_type", "target_id", "details"]
+TAG_COLUMNS = ["id", "name", "slug", "color", "description"]
+MAX_XLSX_CELL = 32_000
+
+
+def _collect_export(db: Database, ids: list[str]) -> dict[str, Any]:
+    """Load the selected trees with their related assessments, activity entries and tags."""
     if len(set(ids)) != len(ids):
         raise ApiError(422, "DUPLICATE_TREE_ID", "Tree IDs must be unique.")
     trees = list(db[TREES].find({"id": {"$in": ids}}, {"_id": False}))
@@ -86,40 +104,90 @@ def export_package(db: Database, ids: list[str], actor: dict) -> bytes:
                "target_type": e.get("target_type"), "target_id": e.get("target_id"),
                "details": _safe_details(e.get("details") or {})} for e in events]
     tags = list(db[TAGS].find({"id": {"$in": list({x for t in trees for x in t.get("tag_ids", [])})}}, {"_id": False}))
-    now = datetime.now(timezone.utc).isoformat()
     safe_assessments = [{k: v for k, v in row.items() if k not in {"_id", "image_path", "created_by", "updated_by", "server_version", "server_updated_at"}} for row in assessments]
     safe_trees = [{**row, "image_ref": row.get("id") if row.get("image_path") else None, "image_available_at_source": bool(row.get("image_path"))} for row in trees]
     for row in safe_trees: row.pop("image_path", None)
     safe_assessments = [{**row, "image_ref": row.get("assessment_id") if source.get("image_path") else None,
                          "image_available_at_source": bool(source.get("image_path"))} for row, source in zip(safe_assessments, assessments)]
+    return {"ids": ids, "trees": safe_trees, "assessments": safe_assessments, "events": events, "tags": tags,
+            "now": datetime.now(timezone.utc).isoformat()}
+
+
+def export_date() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _audit_export(db: Database, actor: dict, data: dict[str, Any], fmt: str) -> None:
+    audit.record(db, actor, "data_transfer.export", f"Exported data for {len(data['trees'])} tree(s)", "tree", None,
+                 {"treeCount": len(data["trees"]), "assessmentCount": len(data["assessments"]), "format": fmt,
+                  "result": "success"})
+
+
+def export_package(db: Database, ids: list[str], actor: dict) -> bytes:
+    data = _collect_export(db, ids)
     files = {
-        "trees.csv": _csv_bytes(safe_trees, [*list(_TREE_FIELDS), "image_ref", "image_available_at_source"]),
-        "assessments.csv": _csv_bytes(safe_assessments, sorted(ASSESSMENT_FIELDS | {"image_ref", "image_available_at_source"})),
-        "activity_logs.csv": _csv_bytes(events, ["id", "at", "actor_email", "actor_role", "action", "summary", "target_type", "target_id", "details"]),
-        "tags.csv": _csv_bytes(tags, ["id", "name", "slug", "color", "description"]) if tags else None,
+        "trees.csv": _csv_bytes(data["trees"], TREE_COLUMNS),
+        "assessments.csv": _csv_bytes(data["assessments"], ASSESSMENT_COLUMNS),
+        "activity_logs.csv": _csv_bytes(data["events"], LOG_COLUMNS),
+        "tags.csv": _csv_bytes(data["tags"], TAG_COLUMNS) if data["tags"] else None,
     }
     files = {k: v for k, v in files.items() if v is not None}
     manifest = {"packageType": "vane-selected-tree-data", "packageId": str(uuid.uuid4()), "schemaVersion": 1,
-                "generatedAt": now, "sourceApplication": "VANE", "scope": "selected_trees", "treeCount": len(trees),
-                "assessmentCount": len(assessments), "activityLogCount": len(events), "treeIds": ids,
+                "generatedAt": data["now"], "sourceApplication": "VANE", "scope": "selected_trees",
+                "treeCount": len(data["trees"]), "assessmentCount": len(data["assessments"]),
+                "activityLogCount": len(data["events"]), "treeIds": ids,
                 "tables": {k: {"rows": _csv_row_count(v), "sha256": hashlib.sha256(v).hexdigest()} for k, v in files.items()}}
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest, indent=2).encode())
-        for name, data in files.items(): archive.writestr(name, data)
-    audit.record(db, actor, "data_transfer.export", f"Exported data for {len(trees)} tree(s)", "tree", None, {"treeCount": len(trees), "assessmentCount": len(assessments), "result": "success"})
+        for name, blob in files.items(): archive.writestr(name, blob)
+    _audit_export(db, actor, data, "zip")
     return out.getvalue()
 
 
-TREE_FIELD_TYPES = {"latitude": float, "longitude": float, "accuracy_meters": float, "altitude_meters": float,
-                    "age": int, "yearly_yield": float}
-TREE_DATE_FIELDS = {"location_captured_at", "created_at", "updated_at", "archived_at"}
-TREE_BOOL_FIELDS = {"archived"}
-TREE_LIST_FIELDS = {"tag_ids"}
-ASSESSMENT_FIELD_TYPES = {"confidence": float, "model_version": int}
-ASSESSMENT_DATE_FIELDS = {"created_at", "completed_at", "updated_at"}
-ASSESSMENT_FIELDS = {"assessment_id", "tree_id", "status", "class_id", "class_name", "confidence", "model_name",
-                     "model_display_name", "model_version", "error_code", "created_at", "completed_at", "updated_at"}
+def _xlsx_value(value: Any) -> Any:
+    if isinstance(value, datetime): return value.isoformat()
+    if isinstance(value, bool): return "true" if value else "false"
+    if isinstance(value, (dict, list)): return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    if isinstance(value, str) and _formula_like(value): return "'" + value
+    return value
+
+
+def _write_sheet(sheet, columns: list[str], rows: list[dict]) -> None:
+    sheet.append(columns)
+    for row in rows:
+        sheet.append([_xlsx_value(row.get(column)) for column in columns])
+
+
+def export_workbook(db: Database, ids: list[str], actor: dict) -> bytes:
+    """Excel-compatible workbook: one sheet per table, stable IDs keep the one-to-many links."""
+    from openpyxl import Workbook
+
+    data = _collect_export(db, ids)
+    workbook = Workbook()
+    manifest_sheet = workbook.active
+    manifest_sheet.title = "Manifest"
+    manifest_sheet.append(["Key", "Value"])
+    header = {
+        "packageType": "vane-selected-tree-data", "schemaVersion": 1, "packageId": str(uuid.uuid4()),
+        "generatedAt": data["now"], "sourceApplication": "VANE", "scope": "selected_trees",
+        "treeCount": len(data["trees"]), "assessmentCount": len(data["assessments"]),
+        "activityLogCount": len(data["events"]), "tagCount": len(data["tags"]),
+        "sheets": "Trees,Assessments,ActivityLogs,Tags",
+    }
+    for key, value in header.items():
+        manifest_sheet.append([key, _xlsx_value(value)])
+    # Tree identities stay in one cell each so the manifest cannot be confused with the data sheets.
+    for tree_id in ids:
+        manifest_sheet.append(["treeId", tree_id])
+    _write_sheet(workbook.create_sheet("Trees"), TREE_COLUMNS, data["trees"])
+    _write_sheet(workbook.create_sheet("Assessments"), ASSESSMENT_COLUMNS, data["assessments"])
+    _write_sheet(workbook.create_sheet("ActivityLogs"), LOG_COLUMNS, data["events"])
+    _write_sheet(workbook.create_sheet("Tags"), TAG_COLUMNS, data["tags"])
+    out = io.BytesIO()
+    workbook.save(out)
+    _audit_export(db, actor, data, "xlsx")
+    return out.getvalue()
 
 
 def read_header(archive: zipfile.ZipFile, name: str) -> list[str]:
@@ -244,83 +312,174 @@ def _typed_row(row: dict[str, str], types: dict[str, type], dates: set[str], lis
     return out
 
 
+def _package_kind(filename: str) -> str:
+    name = (filename or "").lower()
+    if name.endswith(".xlsx"): return "xlsx"
+    if name.endswith(".zip"): return "zip"
+    raise ApiError(415, "IMPORT_FORMAT_UNSUPPORTED", "Choose a VANE .xlsx workbook or .zip data package.")
+
+
+def _cell_text(value: Any) -> str:
+    """Workbook cell to text, so typed rows are parsed exactly like the CSV package."""
+    if value is None: return ""
+    if isinstance(value, datetime): return value.isoformat()
+    if isinstance(value, bool): return "true" if value else "false"
+    if isinstance(value, float) and value.is_integer(): return str(int(value))
+    return str(value).strip()
+
+
+def _sheet_rows(sheet) -> tuple[list[str], list[dict[str, str]]]:
+    rows = sheet.iter_rows(values_only=True)
+    header = [_cell_text(value) for value in next(rows, ())]
+    if not header or any(not name for name in header): raise ValueError(f"Sheet {sheet.title} needs a header row.")
+    if len(set(header)) != len(header): raise ValueError(f"Sheet {sheet.title} has duplicate columns.")
+    out: list[dict[str, str]] = []
+    for row in rows:
+        values = [_cell_text(value) for value in row]
+        if not any(values): continue
+        out.append({key: values[index] if index < len(values) else "" for index, key in enumerate(header)})
+        if len(out) > MAX_ROWS: raise ValueError(f"Sheet {sheet.title} exceeds the {MAX_ROWS} row limit.")
+    return header, out
+
+
+def _parse_xlsx_package(data: bytes) -> dict[str, Any]:
+    """Read a VANE workbook into the same record shape the ZIP package produces."""
+    from openpyxl import load_workbook
+
+    try:
+        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception:
+        raise ValueError("The workbook could not be opened. Save it as .xlsx and try again.") from None
+    try:
+        missing = {"Manifest", "Trees", "Assessments", "ActivityLogs"} - set(workbook.sheetnames)
+        if missing: raise ValueError(f"Workbook is missing the {', '.join(sorted(missing))} sheet(s).")
+        manifest: dict[str, Any] = {}
+        tree_ids: list[str] = []
+        for pair in workbook["Manifest"].iter_rows(min_row=2, values_only=True):
+            key = _cell_text(pair[0] if pair else "")
+            value = _cell_text(pair[1] if pair and len(pair) > 1 else "")
+            if not key: continue
+            if key == "treeId": tree_ids.append(value)
+            else: manifest[key] = value
+        if manifest.get("packageType") != "vane-selected-tree-data": raise ValueError("Unsupported package type in the Manifest sheet.")
+        if manifest.get("schemaVersion") != "1": raise ValueError("Unsupported package schema version in the Manifest sheet.")
+        manifest["treeIds"] = tree_ids
+        trees_header, trees = _sheet_rows(workbook["Trees"])
+        assessments_header, assessments = _sheet_rows(workbook["Assessments"])
+        logs_header, logs = _sheet_rows(workbook["ActivityLogs"])
+        tags = _sheet_rows(workbook["Tags"])[1] if "Tags" in workbook.sheetnames else []
+    finally:
+        workbook.close()
+    if not {"id", "tree_code", "latitude", "longitude", "accuracy_meters", "location_captured_at", "created_at", "updated_at"}.issubset(trees_header):
+        raise ValueError("Trees sheet is missing required columns.")
+    if not {"assessment_id", "tree_id", "status", "created_at", "updated_at"}.issubset(assessments_header):
+        raise ValueError("Assessments sheet is missing required columns.")
+    if set(trees_header) - (set(_TREE_FIELDS) | {"image_ref", "image_available_at_source"}):
+        raise ValueError("Trees sheet contains unsupported columns.")
+    if set(assessments_header) - (ASSESSMENT_FIELDS | {"image_ref", "image_available_at_source"}):
+        raise ValueError("Assessments sheet contains unsupported columns.")
+    if set(logs_header) != set(LOG_COLUMNS):
+        raise ValueError("ActivityLogs sheet has missing or unsupported columns.")
+    if manifest["treeIds"] != [row.get("id") for row in trees] or manifest.get("treeCount") != str(len(trees)):
+        raise ValueError("Manifest tree identities or count do not match the Trees sheet.")
+    if manifest.get("assessmentCount") != str(len(assessments)) or manifest.get("activityLogCount") != str(len(logs)):
+        raise ValueError("Manifest related-record counts do not match the data sheets.")
+    return {"manifest": manifest, "trees": trees, "assessments": assessments, "logs": logs, "tags": tags}
+
+
+def _read_zip_package(data: bytes) -> dict[str, Any]:
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        def read(name: str) -> list[dict[str, str]]:
+            return list(csv.DictReader(io.StringIO(archive.read(name).decode("utf-8-sig"))))
+        return {"trees": read("trees.csv"), "assessments": read("assessments.csv"), "logs": read("activity_logs.csv")}
+
+
+def _validate_records(trees: list[dict[str, str]], assessments: list[dict[str, str]], logs: list[dict[str, str]], db: Database) -> None:
+    """Record-level checks shared by the workbook import and the CSV package import."""
+    if not trees or len(trees) > MAX_ROWS or len(assessments) > MAX_ROWS or len(logs) > MAX_ROWS:
+        raise ValueError("Tree data is empty or a table row limit was exceeded.")
+    ids = [row.get("id") for row in trees]
+    if any(not value for value in ids) or len(set(ids)) != len(ids): raise ValueError("Tree IDs are missing or duplicated.")
+    for row in trees:
+        if not row.get("tree_code"): raise ValueError("Every tree needs a Tree Code.")
+        uuid.UUID(row["id"])
+        typed = _typed_row(row, TREE_FIELD_TYPES, TREE_DATE_FIELDS, TREE_LIST_FIELDS, TREE_BOOL_FIELDS)
+        if not typed.get("location_captured_at") or not typed.get("created_at") or not typed.get("updated_at"):
+            raise ValueError(f"Tree {row['id']} is missing required timestamps.")
+        TreeSyncRequest.model_validate(typed)
+        for key, low, high in (("latitude", -90, 90), ("longitude", -180, 180)):
+            if row.get(key):
+                number = float(row[key])
+                if not math.isfinite(number) or not low <= number <= high: raise ValueError("Invalid coordinates.")
+    known = set(ids)
+    assessment_ids = [row.get("assessment_id") for row in assessments]
+    if any(not value for value in assessment_ids) or len(set(assessment_ids)) != len(assessment_ids):
+        raise ValueError("Assessment IDs are missing or duplicated.")
+    if any(row.get("tree_id") not in known for row in assessments):
+        raise ValueError("Assessment references a missing tree.")
+    for row in assessments:
+        uuid.UUID(row["assessment_id"]); uuid.UUID(row["tree_id"])
+        typed = _typed_row(row, ASSESSMENT_FIELD_TYPES, ASSESSMENT_DATE_FIELDS, allowed=ASSESSMENT_FIELDS)
+        LeafAssessmentSyncRequest.model_validate(typed)
+        if typed.get("confidence") is not None and not 0 <= typed["confidence"] <= 1:
+            raise ValueError("Assessment confidence must be between 0 and 1.")
+        if not typed.get("created_at") or not typed.get("updated_at"): raise ValueError("Assessment timestamps are required.")
+    if any(row.get("target_type") != "tree" or row.get("target_id") not in known for row in logs):
+        raise ValueError("Activity log references an unrelated tree.")
+    for row in logs:
+        uuid.UUID(row["id"])
+        at = datetime.fromisoformat(row["at"].replace("Z", "+00:00"))
+        if at.tzinfo is None: raise ValueError("Activity log timestamps must include a timezone.")
+        if len(row.get("details", "")) > MAX_XLSX_CELL: raise ValueError("Activity log details are too large.")
+    tag_ids = {tag for row in trees for tag in (json.loads(row["tag_ids"]) if row.get("tag_ids") else [])}
+    found = {row["id"] for row in db[TAGS].find({"id": {"$in": list(tag_ids)}}, {"_id": False, "id": True})}
+    if tag_ids - found: raise ValueError("Package references tags that do not exist in this VANE installation.")
+
+
+def _stage_package(db: Database, data: bytes, kind: str, actor: dict[str, Any]) -> str:
+    token = secrets.token_urlsafe(32)
+    bucket = GridFS(db, collection="data_transfer_stages")
+    # GridFS stores large staged packages in chunks and survives worker restarts.
+    db[STAGES].create_index("expires_at", name="data_transfer_stage_expiry")
+    db[STAGES].create_index("token_hash", unique=True, name="data_transfer_stage_token")
+    cleanup_expired_stages(db)
+    file_id = bucket.put(data, filename=f"stage-{token}.{kind}", metadata={"sha256": hashlib.sha256(data).hexdigest()})
+    now = datetime.now(timezone.utc)
+    db[STAGES].insert_one({"token_hash": hashlib.sha256(token.encode()).hexdigest(), "file_id": file_id,
+                           "sha256": hashlib.sha256(data).hexdigest(), "kind": kind, "created_by": actor["email"],
+                           "created_at": now, "expires_at": now + timedelta(minutes=30)})
+    return token
+
+
+def _preview(db: Database, trees: list[dict], assessments: list[dict], logs: list[dict]) -> tuple[list[dict], dict]:
+    existing = {row["id"]: row for row in db[TREES].find({"id": {"$in": [r["id"] for r in trees]}}, {"_id": False})}
+    code_rows = {row["tree_code_normalized"] for row in db[TREES].find(
+        {"tree_code_normalized": {"$in": [r["tree_code"].strip().upper() for r in trees]}}, {"_id": False, "tree_code_normalized": True})}
+    rows = [{"id": row["id"], "tree_code": row["tree_code"],
+             "outcome": "duplicate" if row["id"] in existing and existing[row["id"]].get("tree_code_normalized") == row["tree_code"].strip().upper()
+             else "conflict" if row["id"] in existing or row["tree_code"].strip().upper() in code_rows else "create"} for row in trees]
+    counts = {"trees": len(trees), "assessments": len(assessments), "activityLogs": len(logs),
+              "create": sum(row["outcome"] == "create" for row in rows),
+              "duplicate": sum(row["outcome"] == "duplicate" for row in rows),
+              "conflict": sum(row["outcome"] == "conflict" for row in rows)}
+    return rows, counts
+
+
 async def validate_upload(upload: UploadFile, db: Database, actor: dict[str, Any]) -> dict:
     data = await upload.read(MAX_UPLOAD + 1)
+    kind = _package_kind(upload.filename or "")
     try:
         if len(data) > MAX_UPLOAD: raise ApiError(413, "IMPORT_TOO_LARGE", "The package exceeds the 20 MB upload limit.")
-        validate_parsed_package(data, db)
-        archive = zipfile.ZipFile(io.BytesIO(data))
-        infos = archive.infolist()
-        if len(infos) > 10 or sum(x.file_size for x in infos) > MAX_UNCOMPRESSED: raise ValueError("Archive size limit exceeded.")
-        if len({x.filename for x in infos}) != len(infos) or any(x.compress_size and x.file_size / x.compress_size > 100 for x in infos): raise ValueError("Duplicate archive paths or unsafe compression ratio.")
-        if archive.testzip() is not None: raise ValueError("ZIP integrity check failed.")
-        allowed = {"manifest.json", "trees.csv", "assessments.csv", "activity_logs.csv", "tags.csv"}
-        if any(x.filename not in allowed or x.is_dir() or x.file_size > MAX_UNCOMPRESSED or (x.external_attr >> 16) & 0o170000 == 0o120000 for x in infos): raise ValueError("Unexpected archive entry.")
-        if "manifest.json" not in archive.namelist() or "trees.csv" not in archive.namelist(): raise ValueError("Required files are missing.")
-        manifest = json.loads(archive.read("manifest.json"))
-        if len(archive.read("manifest.json")) > 1024 * 1024: raise ValueError("Manifest exceeds its size limit.")
-        if manifest.get("packageType") != "vane-selected-tree-data" or manifest.get("schemaVersion") != 1: raise ValueError("Unsupported package type or schema version.")
-        package_names = set(archive.namelist()) - {"manifest.json"}
-        if set(manifest.get("tables", {})) != package_names: raise ValueError("Manifest file list does not match the package contents.")
-        for name, meta in manifest.get("tables", {}).items():
-            if name not in allowed or hashlib.sha256(archive.read(name)).hexdigest() != meta.get("sha256"): raise ValueError(f"Package checksum mismatch: {name}.")
-            if not isinstance(meta.get("rows"), int) or meta["rows"] < 0 or meta["rows"] > MAX_ROWS: raise ValueError(f"Invalid row count for {name}.")
-        def read(name):
-            if name not in archive.namelist(): return []
-            return list(csv.DictReader(io.StringIO(archive.read(name).decode("utf-8-sig"))))
-        trees, assessments, logs = read("trees.csv"), read("assessments.csv"), read("activity_logs.csv")
-        if not trees or len(trees) > MAX_ROWS or len(assessments) > MAX_ROWS or len(logs) > MAX_ROWS or any(not r.get("id") or not r.get("tree_code") for r in trees): raise ValueError("Tree ID and Tree Code are required, and each table is limited to 10,000 rows.")
-        if "activity_logs.csv" not in archive.namelist(): raise ValueError("Activity CSV is required, even when empty.")
-        required_tree = {"id", "tree_code", "latitude", "longitude", "accuracy_meters", "location_captured_at", "created_at", "updated_at"}
-        if not required_tree.issubset(set(read_header(archive, "trees.csv"))): raise ValueError("Tree CSV is missing required columns.")
-        required_assessment = {"assessment_id", "tree_id", "status", "created_at", "updated_at"}
-        if not required_assessment.issubset(set(read_header(archive, "assessments.csv"))): raise ValueError("Assessment CSV is missing required columns.")
-        if set(read_header(archive, "trees.csv")) - (set(_TREE_FIELDS) | {"image_ref", "image_available_at_source"}): raise ValueError("Tree CSV contains unsupported columns.")
-        if set(read_header(archive, "assessments.csv")) - (ASSESSMENT_FIELDS | {"image_ref", "image_available_at_source"}): raise ValueError("Assessment CSV contains unsupported columns.")
-        ids = [r["id"] for r in trees]
-        if len(set(ids)) != len(ids): raise ValueError("Duplicate tree IDs in package.")
-        for value in ids: uuid.UUID(value)
-        for row in trees:
-            typed = _typed_row(row, TREE_FIELD_TYPES, TREE_DATE_FIELDS, TREE_LIST_FIELDS, TREE_BOOL_FIELDS)
-            if not typed.get("location_captured_at") or not typed.get("created_at") or not typed.get("updated_at"): raise ValueError(f"Tree {row['id']} is missing required timestamps.")
-            TreeSyncRequest.model_validate(typed)
-            for key, low, high in (("latitude", -90, 90), ("longitude", -180, 180)):
-                if row.get(key):
-                    n = float(row[key])
-                    if not math.isfinite(n) or not low <= n <= high: raise ValueError("Invalid coordinates.")
-        known = set(ids)
-        assessment_ids = [r.get("assessment_id") for r in assessments]
-        if any(not x for x in assessment_ids) or len(set(assessment_ids)) != len(assessment_ids): raise ValueError("Missing or duplicate assessment IDs.")
-        if any(r.get("tree_id") not in known for r in assessments): raise ValueError("Assessment references a missing tree.")
-        for row in assessments:
-            uuid.UUID(row["assessment_id"]); uuid.UUID(row["tree_id"])
-            typed = _typed_row(row, ASSESSMENT_FIELD_TYPES, ASSESSMENT_DATE_FIELDS, allowed=ASSESSMENT_FIELDS)
-            LeafAssessmentSyncRequest.model_validate(typed)
-            if typed.get("confidence") is not None and not 0 <= typed["confidence"] <= 1: raise ValueError("Assessment confidence must be between 0 and 1.")
-            if not typed.get("created_at") or not typed.get("updated_at"): raise ValueError("Assessment timestamps are required.")
-        if any(r.get("target_type") != "tree" or r.get("target_id") not in known for r in logs): raise ValueError("Activity log references an unrelated tree.")
-        for name, records in (("trees.csv", trees), ("assessments.csv", assessments), ("activity_logs.csv", logs)):
-            if manifest["tables"][name].get("rows") != len(records): raise ValueError(f"Manifest row count does not match {name}.")
-        tag_ids = {tag for row in trees for tag in (json.loads(row["tag_ids"]) if row.get("tag_ids") else [])}
-        existing_tags = {x["id"] for x in db[TAGS].find({"id": {"$in": list(tag_ids)}}, {"_id": False, "id": True})}
-        if tag_ids - existing_tags: raise ValueError("Package references tags that do not exist in this VANE installation.")
-        token = secrets.token_urlsafe(32)
-        bucket = GridFS(db, collection="data_transfer_stages")
-        # GridFS stores large staged packages in chunks and survives worker restarts.
-        db[STAGES].create_index("expires_at", name="data_transfer_stage_expiry")
-        db[STAGES].create_index("token_hash", unique=True, name="data_transfer_stage_token")
-        cleanup_expired_stages(db)
-        file_id = bucket.put(data, filename=f"stage-{token}.zip", metadata={"sha256": hashlib.sha256(data).hexdigest()})
-        now = datetime.now(timezone.utc)
-        db[STAGES].insert_one({"token_hash": hashlib.sha256(token.encode()).hexdigest(), "file_id": file_id,
-                               "sha256": hashlib.sha256(data).hexdigest(), "created_by": actor["email"],
-                               "created_at": now, "expires_at": now + timedelta(minutes=30)})
-        existing = {x["id"]: x for x in db[TREES].find({"id": {"$in": ids}}, {"_id": False})}
-        code_rows = {x["tree_code_normalized"] for x in db[TREES].find({"tree_code_normalized": {"$in": [r["tree_code"].strip().upper() for r in trees]}}, {"_id": False, "tree_code_normalized": True})}
-        rows = [{"id": r["id"], "tree_code": r["tree_code"], "outcome": "duplicate" if r["id"] in existing and existing[r["id"]].get("tree_code_normalized") == r["tree_code"].strip().upper() else "conflict" if r["id"] in existing or r["tree_code"].strip().upper() in code_rows else "create"} for r in trees]
-        counts = {"trees": len(trees), "assessments": len(assessments), "activityLogs": len(logs), "create": sum(x["outcome"] == "create" for x in rows), "duplicate": sum(x["outcome"] == "duplicate" for x in rows), "conflict": sum(x["outcome"] == "conflict" for x in rows)}
-        audit.record(db, actor, "data_transfer.import.validate", "Validated selected tree data package", "import", None, {**counts, "result": "success"})
-        return {"stageToken": token, "counts": counts, "rows": rows}
+        if kind == "xlsx":
+            package = _parse_xlsx_package(data)
+            _validate_records(package["trees"], package["assessments"], package["logs"], db)
+        else:
+            validate_parsed_package(data, db)
+            package = _read_zip_package(data)
+        token = _stage_package(db, data, kind, actor)
+        rows, counts = _preview(db, package["trees"], package["assessments"], package["logs"])
+        audit.record(db, actor, "data_transfer.import.validate", "Validated selected tree data package", "import", None, {**counts, "format": kind, "result": "success"})
+        return {"stageToken": token, "counts": counts, "rows": rows, "format": kind}
     except ApiError as exc:
         audit.record(db, actor, "data_transfer.import.validation_failed", "Selected tree data package validation failed", "import", None, {"errorCode": exc.code, "result": "failed"})
         raise
@@ -365,12 +524,14 @@ def commit_import(db: Database, token: str, actor: dict) -> dict:
     if hashlib.sha256(data).hexdigest() != stage["sha256"]:
         raise ApiError(422, "IMPORT_STAGE_CORRUPT", "Staged package integrity check failed.")
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            trees = list(csv.DictReader(io.StringIO(archive.read("trees.csv").decode("utf-8-sig"))))
-            assessments = list(csv.DictReader(io.StringIO(archive.read("assessments.csv").decode("utf-8-sig"))))
-            logs = list(csv.DictReader(io.StringIO(archive.read("activity_logs.csv").decode("utf-8-sig"))))
         # Re-run all package checks, including current tag references, before writes.
-        validate_parsed_package(data, db)
+        if stage.get("kind") == "xlsx":
+            package = _parse_xlsx_package(data)
+            _validate_records(package["trees"], package["assessments"], package["logs"], db)
+        else:
+            validate_parsed_package(data, db)
+            package = _read_zip_package(data)
+        trees, assessments, logs = package["trees"], package["assessments"], package["logs"]
     except Exception as exc:
         raise ApiError(422, "IMPORT_INVALID", f"Staged package revalidation failed: {str(exc)[:160]}") from None
     op_id = str(uuid.uuid4())

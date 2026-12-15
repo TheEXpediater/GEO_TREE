@@ -16,9 +16,16 @@ from app.modules.offline_data_transfer.schemas import CancelRequest, CommitReque
 
 router = APIRouter(prefix="/api/v1/admin/data-transfer", tags=["admin: offline data transfer"])
 
+XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
 
 @router.post("/exports/trees")
 def export_trees(body: ExportRequest, db: Database = Depends(get_db), actor: dict[str, Any] = Depends(require_admin)) -> Response:
+    """Selected trees with their assessments, activity entries and tags, as a workbook or a ZIP."""
+    if body.format == "xlsx":
+        content = service.export_workbook(db, body.tree_ids, actor)
+        filename = f"VANE_tree_data_{service.export_date()}.xlsx"
+        return Response(content, media_type=XLSX_MEDIA_TYPE, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
     content = service.export_package(db, body.tree_ids, actor)
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
@@ -29,8 +36,7 @@ def export_trees(body: ExportRequest, db: Database = Depends(get_db), actor: dic
 
 @router.post("/imports/validate")
 async def validate_import(file: UploadFile = File(...), db: Database = Depends(get_db), actor: dict[str, Any] = Depends(require_admin)) -> dict[str, Any]:
-    if not (file.filename or "").lower().endswith(".zip"):
-        raise ApiError(415, "IMPORT_FORMAT_UNSUPPORTED", "Choose a VANE data-transfer ZIP package.")
+    """Validates a workbook (.xlsx) or a ZIP package and stages it without changing any record."""
     return await service.validate_upload(file, db, actor)
 
 

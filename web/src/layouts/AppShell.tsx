@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bell,
   BookOpen,
   ChevronRight,
   Images,
@@ -40,6 +41,7 @@ export const NAV_ITEMS: NavItem[] = [
   { to: "/trees/map", label: "Field Map", icon: MapIcon, match: (p) => p.startsWith("/trees/map") || p.startsWith("/field-evidence/map") },
   { to: "/images", label: "Images", icon: Images },
   { to: "/tags", label: "Tags", icon: Tags },
+  { to: "/reminders", label: "Reminders", icon: Bell },
   { to: "/users", label: "Users", icon: Users, superOnly: true },
   { to: "/activity", label: "Activity Log", icon: Activity },
   // Settings sits directly below Activity Log for Admins and Super Admins; the Backup & Restore
@@ -57,6 +59,7 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/tags/, "Tags"],
   [/^\/images/, "Images"],
   [/^\/settings/, "Settings"],
+  [/^\/reminders/, "Notifications & Reminders"],
   [/^\/users/, "Users"],
   [/^\/activity/, "Activity Log"],
   [/^\/help/, "Help Center"],

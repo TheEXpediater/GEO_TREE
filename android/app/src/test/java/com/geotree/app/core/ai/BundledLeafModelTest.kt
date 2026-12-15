@@ -34,13 +34,17 @@ class BundledLeafModelTest {
 
         val model = store.prepare() // copies the ~87 MB backbone and verifies its SHA-256
         assertEquals(HeadSource.BUNDLED, model.headSource)
-        assertEquals(15, model.head.modelVersion)
+        // Module v20 is the model bundled in VANE_releasev20.apk.
+        assertEquals(20, model.head.modelVersion)
         assertEquals(manifest.backbone.bytes, model.backboneFile.length())
         assertNull(model.head.problemWith(manifest))
         assertEquals(listOf("Healthy", "Spotting", "Powdery Mildew"), model.head.classes.map { it.name })
         assertEquals(listOf("Healthy", "Spotting", "Powdery Mildew"), model.head.classes.map { it.name })
-        // The v15 export verified ONNX Runtime against PyTorch on every source dataset image.
-        val parity = File(assetRoot, "leaf_model/manifest.json").readText()
-        assertEquals(true, parity.contains("\"classAgreement\": 1.0"))
+        // The manifest keeps the recorded evidence for v20: a validation split only. There is no
+        // independent locked-test result, so this test must not imply one.
+        val manifestText = File(assetRoot, "leaf_model/manifest.json").readText()
+        assertEquals(true, manifestText.contains("\"validation\""))
+        assertEquals(true, manifestText.contains("\"accuracy\": 1.0"))
+        assertEquals(false, manifestText.contains("\"lockedTest\""))
     }
 }

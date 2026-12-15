@@ -11,9 +11,13 @@ from pathlib import Path
 import mongomock
 import pytest
 from fastapi.testclient import TestClient
+from mongomock.gridfs import enable_gridfs_integration
 
 from app.core.config import Settings
 from app.main import create_app
+
+# App startup trims expired data-transfer stages through GridFS, so the mongomock shim is always on.
+enable_gridfs_integration()
 
 
 @pytest.fixture

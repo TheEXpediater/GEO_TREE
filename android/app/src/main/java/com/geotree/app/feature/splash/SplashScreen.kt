@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.geotree.app.BuildConfig
 import com.geotree.app.core.design.GeoColors
 import com.geotree.app.core.design.VaneMark
 import com.geotree.app.core.session.Session
@@ -113,6 +114,7 @@ fun SplashScreen(onReady: (SplashDestination) -> Unit) {
             prepareApiClient = {
                 c.backendConfig.migrateLegacyLocalOverride() // hosted builds leave old local servers behind
                 c.backendConfig.forgetRetiredServer() // the former VPS is gone; fall back to the build default
+                c.backendConfig.migrateSavedOverrideToBuildDefaultOnce(BuildConfig.BACKEND_DEFAULT_MIGRATION_ID)
                 c.apiProvider.api()
             },
             scheduleSync = {

@@ -33,19 +33,10 @@
   },
   "head": {
     "file": "classifier_head.json",
-    "sha256": "58958009a17833fae724a1493ea1c756cd0799dba3c923367c7d680a88c4e045"
+    "sha256": "f10632d2b2db6e8a3e054a3c4f65e0ad89313c08231d2f97007d5348000b17bc"
   },
-  "exportParity": {
-    "images": 460,
-    "minCosine": 0.9999997615814209,
-    "maxAbsFeatureDiff": 3.0934810638427734e-05,
-    "maxProbabilityDiff": 7.561584793203124e-06,
-    "classAgreement": 1.0,
-    "onnxruntime": "1.22.0",
-    "torch": "2.14.1+cpu"
-  },
-  "modelVersion": 15,
-  "architecture": "DINOv2 ViT-S/14 frozen backbone + logistic-regression classifier head",
+  "modelVersion": 20,
+  "architecture": "DINOv2 ViT-S/14",
   "classOrder": [
     "Healthy",
     "Spotting",
@@ -61,93 +52,56 @@
     1,
     384
   ],
-  "codeRevision": "unknown (source registry did not record a revision)",
+  "codeRevision": "not-recorded-by-source-training-job",
   "sourceArtifact": {
-    "path": "models/model_v15.npz",
-    "sha256": "d19528a543470fe540e9234e60003aa2bf919cb43375789d2326a3064eea4516"
+    "path": "registry/models/v20/77597714964b2e1ef893cd35eb4896c4a52bc1bd05ff227eba92068c38dde580.npz",
+    "sha256": "77597714964b2e1ef893cd35eb4896c4a52bc1bd05ff227eba92068c38dde580"
   },
   "training": {
-    "jobId": "68e342582eaa42afbd4f524b247d0ef7",
-    "datasetVersion": 231,
-    "createdAt": "2026-11-06 04:10:31.500712+00:00",
-    "trainedAt": "2026-11-06 04:10:31.500712+00:00",
-    "activatedAt": null,
-    "trainingImageCount": 368,
-    "validationImageCount": 92,
-    "classCounts": [
-      {
-        "name": "Healthy",
-        "train": 101,
-        "validation": 29
-      },
-      {
-        "name": "Spotting",
-        "train": 134,
-        "validation": 34
-      },
-      {
-        "name": "Powdery Mildew",
-        "train": 133,
-        "validation": 29
-      }
-    ],
-    "split": {
-      "validation_fraction": 0.2,
-      "seed": 42,
-      "stratified": true,
-      "grouped_by": "split_group (else sha256)"
-    },
-    "configuration": {
-      "type": "logistic_regression",
-      "c": 10.0,
-      "c_grid": [
-        0.01,
-        0.1,
-        1.0,
-        10.0
-      ],
-      "cv_macro_f1_by_c": {
-        "0.01": 0.8740446388929721,
-        "0.1": 0.9279417628612292,
-        "1.0": 0.9440026171612577,
-        "10.0": 0.9465561174010324
-      },
-      "class_weight": "balanced",
-      "max_iter": 5000,
-      "features": "l2-normalized, centered, scaled by sqrt(dimension)"
-    }
+    "jobId": "549a885c64494bb4a57cc5338b02f552",
+    "datasetVersion": 419,
+    "datasetSnapshotId": null,
+    "createdAt": "2026-11-09T17:25:28.890000+00:00",
+    "source": "geo_tree.ai_jobs",
+    "immutableSnapshotRecorded": false
   },
+  "mixedSymptoms": {
+    "enabled": false,
+    "reason": "No independently reviewed symptom-presence annotations or separately evaluated symptom heads are available."
+  },
+  "releaseStatus": "EXPERIMENTAL",
+  "releaseBuildNumber": 22,
   "evaluation": {
     "validation": {
-      "samples": 92,
-      "accuracy": 0.967391304347826,
-      "macroPrecision": 0.9666666666666667,
-      "macroRecall": 0.9688979039891819,
-      "macroF1": 0.9673001198424928,
+      "samples": 74,
+      "accuracy": 1.0,
+      "macroPrecision": 1.0,
+      "macroRecall": 1.0,
+      "macroF1": 1.0,
       "perClass": [
         {
           "label": "274422d93e0a46f5a80982d67d47fd14",
-          "precision": 0.9666666666666667,
+          "precision": 1.0,
           "recall": 1.0,
-          "f1": 0.9830508474576272,
+          "f1": 1.0,
           "support": 29,
-          "predicted": 30
+          "predicted": 29
         },
         {
           "label": "8fed6cdca3bc4f3294ab78dc367f2969",
           "precision": 1.0,
-          "recall": 0.9411764705882353,
-          "f1": 0.9696969696969697,
+          "recall": 1.0,
+          "f1": 1.0,
           "support": 34,
-          "predicted": 32
+          "predicted": 34
         },
         {
           "label": "ab367f1fbe084c0d871a0ea185e99615",
-          "precision": 0.9333333333333333,
-          "recall": 0.9655172413793104,
-          "f1": 0.9491525423728814,
-          "support": 29,
-          "predicted": 30
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "support": 11,
+          "predicted": 11
         }
       ],
       "confusionMatrix": {
@@ -164,22 +118,16 @@
           ],
           [
             0,
-            32,
-            2
+            34,
+            0
           ],
           [
-            1,
             0,
-            28
+            0,
+            11
           ]
         ]
       }
-    },
-    "independentTest": null,
-    "limitations": "These are existing validation-split metrics only; no independent field test was run for this APK build."
-  },
-  "mixedSymptoms": {
-    "enabled": false,
-    "reason": "No independently reviewed symptom-presence annotations or separately evaluated symptom heads are available."
+    }
   }
 }

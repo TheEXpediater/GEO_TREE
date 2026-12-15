@@ -24,6 +24,11 @@ MODEL_EVALUATIONS = "model_evaluations"
 # Module 3.4.12: history of complete VANE backup archives (the ZIP files live on disk).
 BACKUPS = "backups"
 BACKUP_LOCKS = "backup_locks"
+# Module 3.4.16: field notes and maintenance checklists per tree.
+FIELD_NOTES = "field_notes"
+MAINTENANCE_PLANS = "maintenance_plans"
+# Module 3.4.17: administrator decisions about derived reminders (cancel / reschedule).
+REMINDER_OVERRIDES = "reminder_overrides"
 
 
 def create_client(uri: str) -> MongoClient:
@@ -58,6 +63,15 @@ def ensure_indexes(db: Database) -> None:
     # Backup & Restore (3.4.12): archive history and a single exclusive operation lock document.
     db[BACKUPS].create_index([("id", ASCENDING)], unique=True, name="uniq_backup_id")
     db[BACKUPS].create_index([("created_at", DESCENDING)], name="backup_history")
+    # Field notes and maintenance checklists (3.4.16).
+    db[FIELD_NOTES].create_index([("id", ASCENDING)], unique=True, name="uniq_note_id")
+    db[FIELD_NOTES].create_index([("tree_id", ASCENDING), ("created_at", DESCENDING)], name="tree_notes")
+    db[FIELD_NOTES].create_index([("mobile_sync_id", ASCENDING)], unique=True, sparse=True, name="uniq_note_sync")
+    db[MAINTENANCE_PLANS].create_index([("id", ASCENDING)], unique=True, name="uniq_plan_id")
+    db[MAINTENANCE_PLANS].create_index([("tree_id", ASCENDING), ("created_at", DESCENDING)], name="tree_plans")
+    # One suggested checklist per source assessment, even when the assessment sync is retried.
+    db[MAINTENANCE_PLANS].create_index([("dedupe_key", ASCENDING)], unique=True, name="uniq_plan_dedupe")
+    db[REMINDER_OVERRIDES].create_index([("reminder_id", ASCENDING)], unique=True, name="uniq_reminder_override")
 
 
 def ensure_ai_indexes(db: Database) -> None:

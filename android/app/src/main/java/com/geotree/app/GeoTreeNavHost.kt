@@ -35,6 +35,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.geotree.app.feature.account.AccountScreen
 import com.geotree.app.feature.dashboard.DashboardScreen
+import com.geotree.app.feature.fieldnotes.NotesScreen
+import com.geotree.app.feature.notifications.PendingDeepLink
 import com.geotree.app.feature.leafassessment.AssessmentDetailScreen
 import com.geotree.app.feature.leafassessment.GlobalAssessmentHistoryScreen
 import com.geotree.app.feature.leafassessment.LeafConditionDetailScreen
@@ -84,6 +86,10 @@ private object Routes {
     const val LEAF_ASSESSMENT = "tree/{id}/leaf"
     fun leafAssessment(id: String) = "tree/$id/leaf"
 
+    // Module 3.4.16: the Notes area is always scoped to one tree.
+    const val TREE_NOTES = "tree/{id}/notes"
+    fun treeNotes(id: String) = "tree/$id/notes"
+
     /** One scan by its stable id: the result page right after a scan, or a read-only history entry. */
     const val ASSESSMENT = "assessment/{assessmentId}?result={result}"
     fun assessment(assessmentId: String, asResult: Boolean = false) = "assessment/$assessmentId?result=$asResult"
@@ -119,6 +125,16 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val destination = backStackEntry?.destination
     val showBottomBar = TopLevelTab.entries.any { it.owns(destination?.route) }
+
+    // A reminder tapped in the notification shade opens its tree, or that tree's Notes area.
+    val reminderTarget by PendingDeepLink.request.collectAsStateWithLifecycle()
+    LaunchedEffect(reminderTarget, destination) {
+        val target = reminderTarget ?: return@LaunchedEffect
+        val inShell = destination?.hierarchy?.any { it.route == Routes.MAIN } == true
+        if (!inShell) return@LaunchedEffect
+        PendingDeepLink.consume()
+        navController.navigate(if (target.openNotes) Routes.treeNotes(target.treeId) else Routes.treeDetail(target.treeId))
+    }
 
     // Screens own their status-bar insets (the map draws edge-to-edge); the bar owns the bottom.
     Scaffold(
@@ -311,9 +327,16 @@ fun GeoTreeNavHost(modifier: Modifier = Modifier) {
                         navController.navigateToTab(TopLevelTab.Map)
                     },
                     onAssessLeaf = { id -> navController.navigate(Routes.leafAssessment(id)) },
+                    onOpenNotes = { id -> navController.navigate(Routes.treeNotes(id)) },
                     onOpenAssessment = { assessmentId -> navController.navigate(Routes.assessment(assessmentId)) },
                     scrollToHistory = scrollToHistory,
                     onScrolledToHistory = { entry.savedStateHandle[Routes.SCROLL_TO_HISTORY_KEY] = false },
+                )
+            }
+            composable(Routes.TREE_NOTES, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+                NotesScreen(
+                    treeId = requireNotNull(entry.arguments?.getString("id")),
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(Routes.LEAF_ASSESSMENT, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->

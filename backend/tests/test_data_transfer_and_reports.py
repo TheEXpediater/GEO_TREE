@@ -123,6 +123,59 @@ def test_import_new_tree_and_assessments_round_trips_types_and_sync_feeds(client
     for document in assessments: LeafAssessmentOut.from_document(document)
 
 
+def test_workbook_export_and_import_round_trip(client, db, auth_headers):
+    from openpyxl import load_workbook
+
+    tree_id = create_tree(client, auth_headers, tree_code="XLSX-001", notes="=SUM(1,1)")
+    sync(client, auth_headers, assessment(tree_id))
+    exported = client.post("/api/v1/admin/data-transfer/exports/trees", headers=auth_headers,
+                           json={"treeIds": [tree_id], "format": "xlsx"})
+    assert exported.status_code == 200, exported.text
+    assert exported.headers["content-type"].startswith("application/vnd.openxmlformats")
+    assert "VANE_tree_data_" in exported.headers["content-disposition"] and exported.headers["content-disposition"].endswith('.xlsx"')
+    workbook = load_workbook(io.BytesIO(exported.content))
+    assert {"Manifest", "Trees", "Assessments", "ActivityLogs", "Tags"}.issubset(workbook.sheetnames)
+    rows = list(workbook["Trees"].values)
+    assert tree_id in [str(value) for value in rows[1]]
+    # Rename the exported tree to a new identity so the import creates it instead of skipping a duplicate.
+    new_id, new_code = str(uuid.uuid4()), "XLSX-IMPORTED"
+    header = [str(value) for value in rows[0]]
+    for row in range(2, len(rows) + 1):
+        workbook["Trees"].cell(row=row, column=header.index("id") + 1, value=new_id)
+        workbook["Trees"].cell(row=row, column=header.index("tree_code") + 1, value=new_code)
+        workbook["Trees"].cell(row=row, column=header.index("tree_code_normalized") + 1, value=new_code)
+    assessments_sheet = workbook["Assessments"]
+    assessment_keys = [str(value) for value in next(assessments_sheet.values)]
+    for row in range(2, assessments_sheet.max_row + 1):
+        if str(assessments_sheet.cell(row=row, column=assessment_keys.index("tree_id") + 1).value) == tree_id:
+            assessments_sheet.cell(row=row, column=assessment_keys.index("tree_id") + 1, value=new_id)
+            assessments_sheet.cell(row=row, column=assessment_keys.index("assessment_id") + 1, value=str(uuid.uuid4()))
+    logs_sheet = workbook["ActivityLogs"]
+    log_keys = [str(value) for value in next(logs_sheet.values)]
+    for row in range(2, logs_sheet.max_row + 1):
+        if str(logs_sheet.cell(row=row, column=log_keys.index("target_id") + 1).value) == tree_id:
+            logs_sheet.cell(row=row, column=log_keys.index("target_id") + 1, value=new_id)
+            logs_sheet.cell(row=row, column=log_keys.index("id") + 1, value=str(uuid.uuid4()))
+    manifest_sheet = workbook["Manifest"]
+    for row in range(2, manifest_sheet.max_row + 1):
+        if str(manifest_sheet.cell(row=row, column=1).value) == "treeId":
+            manifest_sheet.cell(row=row, column=2, value=new_id)
+    rebuilt = io.BytesIO()
+    workbook.save(rebuilt)
+    db.users.update_one({"email": "admin@gmail.com"}, {"$set": {"role": "SUPER_ADMIN"}})
+    validated = client.post("/api/v1/admin/data-transfer/imports/validate", headers=auth_headers,
+                            files={"file": ("vane.xlsx", rebuilt.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")})
+    assert validated.status_code == 200, validated.text
+    assert validated.json()["format"] == "xlsx" and validated.json()["counts"]["create"] == 1
+    applied = client.post("/api/v1/admin/data-transfer/imports/commit", headers=auth_headers,
+                          json={"stageToken": validated.json()["stageToken"], "confirm": True, "password": "admin123"})
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["created"] == 1 and applied.json()["assessments"] >= 1
+    imported = db.trees.find_one({"id": new_id})
+    assert imported["tree_code"] == new_code and imported["notes"] == "=SUM(1,1)"
+    assert isinstance(imported["latitude"], float) and isinstance(imported["accuracy_meters"], float)
+
+
 def test_area_and_campus_reports_use_real_active_records_and_saved_history(client, db, auth_headers):
     tree_id = create_tree(client, auth_headers, tree_code="AREA-001")
     sync(client, auth_headers, assessment(tree_id))

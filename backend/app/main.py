@@ -17,6 +17,8 @@ from app.modules.assessment_history import routes as assessment_history
 from app.modules.assessment_reports import routes as assessment_reports
 from app.modules.assessment_results import admin_routes as assessment_admin, routes as assessment_results
 from app.modules.backup_restore import routes as backup_restore
+from app.modules.field_notes_maintenance import routes as field_notes_maintenance
+from app.modules.notifications_reminders import routes as notifications_reminders
 from app.modules.offline_data_transfer import routes as offline_data_transfer
 from app.modules.offline_data_transfer import service as data_transfer_service
 from app.modules.interactive_map import routes as interactive_map
@@ -163,6 +165,10 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.include_router(admin_mobile.router)
     # Module 3.4.12 Backup and Restore (Super Admin only).
     app.include_router(backup_restore.router)
+    # Module 3.4.16 Field notes and maintenance checklists.
+    app.include_router(field_notes_maintenance.router)
+    # Module 3.4.17 Notifications and reminders.
+    app.include_router(notifications_reminders.router)
     if settings.local_model_console_enabled and settings.ai.enabled and local_mongo_uri(settings.mongo_uri):
         # Register before the web fallback, which otherwise captures this route as an unknown API.
         app.include_router(local_model_console.router)
