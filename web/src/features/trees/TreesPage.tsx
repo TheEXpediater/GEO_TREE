@@ -235,7 +235,7 @@ export function TreesPage() {
                 </thead>
                 <tbody className={trees.isFetching ? "opacity-70 transition-opacity" : undefined}>
                   {trees.data.items.map((tree) => (
-                    <tr key={tree.id} onClick={(event) => toggleFromRow(event, tree)} className="cursor-pointer transition-colors hover:bg-cream">
+                    <tr key={tree.id} data-tour-tree-id={tree.id} onClick={(event) => toggleFromRow(event, tree)} className="cursor-pointer transition-colors hover:bg-cream">
                       <Td className="!p-0">
                         <SelectBox tree={tree} selected={selectedIds.includes(tree.id)} onChange={(checked) => toggle(tree, checked)} />
                       </Td>
@@ -267,7 +267,7 @@ export function TreesPage() {
             </div>
             <ul className="divide-y divide-line md:hidden">
               {trees.data.items.map((tree) => (
-                <li key={tree.id} onClick={(event) => toggleFromRow(event, tree)} className="flex cursor-pointer items-start gap-2 p-4">
+                <li key={tree.id} data-tour-tree-id={tree.id} onClick={(event) => toggleFromRow(event, tree)} className="flex cursor-pointer items-start gap-2 p-4">
                   <SelectBox tree={tree} selected={selectedIds.includes(tree.id)} onChange={(checked) => toggle(tree, checked)} className="-ml-2" />
                   <div className="flex min-w-0 flex-1 items-start gap-3">
                     <AuthImage src={tree.imageUrl} alt={`Tree ${tree.treeCode}`} className="h-14 w-14 shrink-0 rounded-lg" />

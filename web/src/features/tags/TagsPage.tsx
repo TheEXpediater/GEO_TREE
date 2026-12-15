@@ -136,7 +136,7 @@ export function TagsPage() {
         </p>
       </div>
 
-      <Card>
+      <Card data-tour="tags">
         {conditions.isLoading ? (
           <div className="space-y-3 p-4">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div>
         ) : conditions.error ? (

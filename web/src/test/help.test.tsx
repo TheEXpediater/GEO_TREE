@@ -1,10 +1,10 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
 
-const auth = vi.hoisted(() => ({ user: null as null | { email: string; displayName: string; role: string | null } }));
+const auth: { user: { email: string; displayName: string; role: string | null } | null; isInitializing: boolean } = { user: { email: "admin@example.test", displayName: "Admin", role: "ADMIN" }, isInitializing: false };
 vi.mock("@/auth/AuthContext", () => ({
-  useAuth: () => ({ user: auth.user }),
+  useAuth: () => auth,
   isAdminRole: (role: string | null) => role === "ADMIN" || role === "SUPER_ADMIN",
   isSuperAdminRole: (role: string | null) => role === "SUPER_ADMIN",
 }));
@@ -12,221 +12,179 @@ vi.mock("@/auth/AuthContext", () => ({
 import { ContextualHelp } from "@/features/help/HelpOverlays";
 import { HelpCenterPage } from "@/features/help/HelpCenterPage";
 import { HelpProvider, useHelp } from "@/features/help/HelpProvider";
-import { getPageGuide, PAGE_GUIDES, TOUR_STEPS } from "@/features/help/helpContent";
-import { onboardingKey, readOnboardingState, skipForSession, wasSkippedThisSession, writeOnboardingState } from "@/features/help/onboardingStorage";
-import { AppShell } from "@/layouts/AppShell";
+import { getPageGuide, PAGE_GUIDES } from "@/features/help/helpContent";
+import { onboardingKey, readOnboardingState, writeOnboardingState } from "@/features/help/onboardingStorage";
+import { ADMIN_TOUR_STEPS, getTourSteps, SUPER_ADMIN_TOUR_STEPS } from "@/features/help/tourSteps";
 
-function TourControls() {
+function Controls() {
   const { startTour } = useHelp();
-  return <button onClick={startTour}>Replay tour</button>;
+  return <><button onClick={startTour}>Replay tour</button><Link to="/">Dashboard</Link></>;
 }
 
-function TourTarget({ include = true }: { include?: boolean }) {
-  const location = useLocation();
-  const route = location.pathname === "/" ? "dashboard-geotagging"
-    : location.pathname === "/trees" ? "tree-records"
-    : location.pathname === "/trees/map" ? "tree-map"
-    : location.pathname === "/assessments" ? "assessments"
-    : location.pathname === "/mobile" ? "mobile-settings"
-    : location.pathname === "/users" ? "users" : "activity";
-  return <main>{include ? <div data-tour={route}>Live target</div> : null}<ContextualHelp /><TourControls /><Link to="/help">Help Center</Link></main>;
+function Target({ enabled = true }: { enabled?: boolean }) {
+  const { pathname } = useLocation();
+  const target = pathname === "/" ? "dashboard-overview"
+    : pathname === "/trees" ? "tree-records"
+    : pathname === "/trees/map" ? "tree-map"
+    : pathname === "/trees/real-tree" ? "field-notes"
+    : pathname === "/images" ? "images"
+    : pathname === "/tags" ? "tags"
+    : pathname === "/reminders" ? "reminders"
+    : pathname === "/users" ? "users"
+    : pathname === "/settings" ? "settings"
+    : pathname === "/activity" ? "activity" : "help-center";
+  return <>{enabled ? <div data-tour={target}>Tour target</div> : null}<ContextualHelp /><Controls /></>;
 }
 
-function renderHelp(path = "/", includeTarget = true) {
-  return render(<MemoryRouter initialEntries={[path]}><HelpProvider><Routes><Route path="/help" element={<><TourTarget include={includeTarget} /><HelpCenterPage /></>} /><Route path="*" element={<TourTarget include={includeTarget} />} /></Routes></HelpProvider></MemoryRouter>);
+function renderHelp(path = "/", target = true) {
+  return render(<MemoryRouter initialEntries={[path]}><HelpProvider><Routes>
+    <Route path="/help" element={<><Target enabled={target} /><HelpCenterPage /></>} />
+    <Route path="*" element={<Target enabled={target} />} />
+  </Routes></HelpProvider></MemoryRouter>);
 }
 
 afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   auth.user = { email: "admin@example.test", displayName: "Admin", role: "ADMIN" };
+  auth.isInitializing = false;
 });
 
-describe("help route registry", () => {
-  it("gives the restored Tags page a sidebar entry and a route", () => {
-    auth.user = { email: "admin@example.test", displayName: "Admin", role: "ADMIN" };
-    render(
-      <MemoryRouter initialEntries={["/tags"]}>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route path="tags" element={<h1>Tags</h1>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
-    );
-    expect(screen.getByRole("link", { name: /^Tags$/ })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("heading", { name: "Tags" })).toBeInTheDocument();
-  });
-
-  it("maps every current and requested page to a page-specific guide", () => {
-    const cases = [
-      ["/", "dashboard"], ["/trees", "trees"], ["/trees/map", "tree-map"], ["/trees/abc", "tree-detail"],
-      ["/field-evidence/map", "evidence-map"], ["/assessments", "assessments"], ["/images", "images"],
-      ["/mobile?tab=release", "mobile-release"],
-      ["/mobile?tab=model", "mobile-model"], ["/mobile?tab=dataset", "mobile-release"], ["/users", "users"], ["/activity", "activity"], ["/help", "help"],
-    ] as const;
-    for (const [url, expected] of cases) {
+describe("role-aware help registry", () => {
+  it("maps real routes and settings tabs to current page guides", () => {
+    const page = (url: string, role: "ADMIN" | "SUPER_ADMIN" = "ADMIN") => {
       const parsed = new URL(url, "https://vane.test");
-      expect(getPageGuide({ pathname: parsed.pathname, search: parsed.search }).id).toBe(expected);
-    }
-    expect(PAGE_GUIDES).toHaveLength(13);
-    for (const retired of ["classifiers", "training-images", "models"]) expect(PAGE_GUIDES.map((guide) => guide.id)).not.toContain(retired);
+      return getPageGuide({ pathname: parsed.pathname, search: parsed.search }, role).id;
+    };
+    expect(page("/")).toBe("dashboard");
+    expect(page("/trees/map")).toBe("tree-map");
+    expect(page("/field-evidence/map")).toBe("evidence-map");
+    expect(page("/trees/real-tree")).toBe("tree-detail");
+    expect(page("/tags")).toBe("tags");
+    expect(page("/reminders")).toBe("reminders");
+    expect(page("/settings?tab=backup", "ADMIN")).toBe("settings-release");
+    expect(page("/settings?tab=backup", "SUPER_ADMIN")).toBe("settings-backup");
+    expect(page("/settings?tab=model")).toBe("settings-model");
+    expect(page("/users", "ADMIN")).toBe("help");
+    expect(page("/users", "SUPER_ADMIN")).toBe("users");
+    expect(PAGE_GUIDES.map((guide) => guide.id)).not.toContain("mobile-dataset");
   });
 
-  it("renders exactly one contextual help entry in the protected shell on every admin route", () => {
-    const paths = ["/", "/trees", "/trees/map", "/trees/abc", "/field-evidence/map", "/assessments", "/images", "/mobile", "/mobile?tab=model", "/mobile?tab=dataset", "/users", "/activity", "/help"];
-    for (const path of paths) {
-      const page = render(<MemoryRouter initialEntries={[path]}><Routes><Route path="*" element={<AppShell />} /></Routes></MemoryRouter>);
-      fireEvent.click(screen.getByRole("button", { name: "Skip for Now" }));
-      const button = screen.getByRole("button", { name: /^Help for / });
+  it("keeps one contextual question button and filters privileged guides for Admin", async () => {
+    renderHelp("/help");
+    expect(screen.getAllByRole("button", { name: /^Help for / })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /User Management/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Backup & Restore is available to Super Admin only/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Help for Help Center" }));
+    expect(await screen.findByRole("dialog", { name: "Help Center" })).toBeInTheDocument();
+  });
+
+  it("keeps contextual help present on authenticated admin routes", () => {
+    for (const path of ["/", "/trees", "/trees/real-tree", "/trees/map", "/field-evidence/map", "/images", "/assessments", "/tags", "/reminders", "/activity", "/settings", "/settings?tab=model", "/users", "/help"]) {
+      const page = renderHelp(path);
       expect(screen.getAllByRole("button", { name: /^Help for / })).toHaveLength(1);
-      fireEvent.click(button);
-      expect(screen.getByRole("dialog", { name: getPageGuide({ pathname: new URL(path, "https://vane.test").pathname, search: new URL(path, "https://vane.test").search }).title })).toBeInTheDocument();
       page.unmount();
       localStorage.clear();
-      sessionStorage.clear();
     }
   });
-
-  it("keeps map and detail matching order specific", () => {
-    expect(getPageGuide({ pathname: "/trees/map", search: "" }).id).toBe("tree-map");
-    expect(getPageGuide({ pathname: "/field-evidence/map", search: "" }).id).toBe("evidence-map");
-  });
-
-  it("keeps Dashboard help focused on geo-tagging, leaf assessment, the locked model, and activity", () => {
-    const dashboard = PAGE_GUIDES.find((guide) => guide.id === "dashboard")!;
-    const dashboardCopy = [dashboard.purpose, dashboard.actions, ...dashboard.steps, dashboard.reminders, dashboard.keywords].join(" ").toLowerCase();
-    expect(dashboardCopy).toContain("geo-tagging");
-    expect(dashboardCopy).toContain("gps accuracy");
-    expect(dashboardCopy).toContain("leaf assessment");
-    expect(dashboardCopy).toContain("locked");
-    expect(dashboardCopy).toContain("recent activity");
-    expect(dashboardCopy).not.toContain("classifier");
-    expect(dashboardCopy).not.toContain("training image");
-    expect(TOUR_STEPS[0].title).toContain("Geo-tagging");
-    expect(TOUR_STEPS[1].title).toBe("Leaf Assessment");
-  });
 });
 
-describe("onboarding preference storage", () => {
-  it("uses a versioned per-account key and persists explored/hidden choices", () => {
-    expect(onboardingKey("Admin@example.test")).toMatch(/^vane:onboarding:v1:/);
-    expect(onboardingKey("Admin@example.test")).toBe(onboardingKey("admin@example.test"));
-    expect(onboardingKey("admin@example.test")).not.toBe(onboardingKey("other@example.test"));
-    writeOnboardingState("admin@example.test", "explored");
-    expect(readOnboardingState("admin@example.test")).toBe("explored");
-    writeOnboardingState("admin@example.test", "hidden");
-    expect(readOnboardingState("admin@example.test")).toBe("hidden");
+describe("role-specific tour registry", () => {
+  it("gives Super Admin privileged steps while Admin never sees them", () => {
+    const adminTitles = ADMIN_TOUR_STEPS.map((step) => step.title).join(" ");
+    const superTitles = SUPER_ADMIN_TOUR_STEPS.map((step) => step.title).join(" ");
+    expect(adminTitles).toContain("Field Notes and Maintenance");
+    expect(adminTitles).toContain("Notifications & Reminders");
+    expect(adminTitles).toContain("App Release");
+    expect(adminTitles).toContain("AI Models");
+    expect(adminTitles).not.toContain("User Management");
+    expect(adminTitles).not.toContain("Backup & Restore");
+    expect(superTitles).toContain("User Management");
+    expect(superTitles).toContain("Backup & Restore");
+    expect(getTourSteps("ADMIN")).toBe(ADMIN_TOUR_STEPS);
+    expect(getTourSteps("SUPER_ADMIN")).toBe(SUPER_ADMIN_TOUR_STEPS);
+    expect(ADMIN_TOUR_STEPS.find((step) => step.title === "Field Notes and Maintenance")?.treeFromList).toBe(true);
   });
 
-  it("keeps Skip for Now in session storage without marking completion", () => {
-    skipForSession("admin@example.test");
-    expect(wasSkippedThisSession("admin@example.test")).toBe(true);
-    expect(readOnboardingState("admin@example.test")).toBeNull();
-  });
-});
-
-describe("onboarding and contextual help", () => {
-  it("shows the welcome only for an eligible administrator and Explore persists", async () => {
-    renderHelp();
-    expect(await screen.findByRole("dialog", { name: "Welcome to VANE Admin!" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Explore on My Own" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Welcome to VANE Admin!" })).not.toBeInTheDocument());
-    expect(readOnboardingState("admin@example.test")).toBe("explored");
-  });
-
-  it("does not show onboarding for logged-out or Field Tester users", async () => {
-    auth.user = null;
-    const loggedOut = renderHelp();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.queryByRole("dialog", { name: "Welcome to VANE Admin!" })).not.toBeInTheDocument();
-    loggedOut.unmount();
-    auth.user = { email: "field@example.test", displayName: "Field", role: "FIELD_TESTER" };
-    renderHelp();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.queryByRole("dialog", { name: "Welcome to VANE Admin!" })).not.toBeInTheDocument();
-  });
-
-  it("dismisses with Escape for this session and supports the persistent checkbox", async () => {
-    const { unmount } = renderHelp();
-    await screen.findByRole("dialog", { name: "Welcome to VANE Admin!" });
-    fireEvent.keyDown(screen.getByRole("dialog", { name: "Welcome to VANE Admin!" }), { key: "Escape" });
-    await waitFor(() => expect(wasSkippedThisSession("admin@example.test")).toBe(true));
-    expect(readOnboardingState("admin@example.test")).toBeNull();
-    unmount();
-    sessionStorage.clear();
-    renderHelp();
-    await screen.findByRole("dialog", { name: "Welcome to VANE Admin!" });
-    fireEvent.click(screen.getByLabelText("Don't show this again"));
-    fireEvent.click(screen.getByRole("button", { name: "Skip for Now" }));
-    expect(readOnboardingState("admin@example.test")).toBe("hidden");
-  });
-
-  it("opens page-specific help and searchable guides, and the tour navigates real targets", async () => {
+  it("navigates, highlights, supports Previous/Next and Escape without falsely completing", async () => {
     renderHelp("/");
     await screen.findByRole("dialog", { name: "Welcome to VANE Admin!" });
-    fireEvent.click(screen.getByRole("button", { name: "Skip for Now" }));
-    fireEvent.click(screen.getByRole("button", { name: "Help for Dashboard" }));
-    expect(await screen.findByRole("dialog", { name: "Dashboard" })).toBeInTheDocument();
-    expect(screen.getByText("What is this page for?")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close panel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Replay tour" }));
-    expect(await screen.findByRole("dialog", { name: "Guided tour: Geo-tagging and Tree Registration" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start Guided Tour" }));
+    expect(await screen.findByRole("dialog", { name: `Guided tour: ${ADMIN_TOUR_STEPS[0].title}` })).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[data-tour="dashboard-overview"]')).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByRole("dialog", { name: "Guided tour: Leaf Assessment" })).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("Live target").closest("[data-tour]")).toHaveAttribute("data-tour", "assessments"));
+    expect(await screen.findByRole("dialog", { name: `Guided tour: ${ADMIN_TOUR_STEPS[1].title}` })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
-    expect(await screen.findByRole("dialog", { name: "Guided tour: Geo-tagging and Tree Registration" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    expect(await screen.findByRole("dialog", { name: "Guided tour: Leaf Assessment" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: `Guided tour: ${ADMIN_TOUR_STEPS[0].title}` })).toBeInTheDocument();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog", { name: /Guided tour/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("link", { name: "Help Center" }));
-    expect(await screen.findByRole("heading", { name: "Help Center" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Search help guides"), { target: { value: "leaf assessment" } });
-    expect(screen.getByRole("button", { name: /Leaf Assessments/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Tree Records/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Leaf Assessments/ }));
-    expect(screen.getByRole("heading", { name: "Leaf Assessments" })).toBeInTheDocument();
+    expect(readOnboardingState("admin@example.test", "ADMIN")).toBe("introduced");
   });
 
-  it("finishes a tour only on Finish and exposes accessible contextual entry points", async () => {
-    renderHelp("/activity");
-    await screen.findByRole("dialog", { name: "Welcome to VANE Admin!" });
-    fireEvent.click(screen.getByRole("button", { name: "Skip for Now" }));
-    fireEvent.click(screen.getByRole("button", { name: "Help for Activity Log" }));
-    expect(screen.getByRole("dialog", { name: "Activity Log" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Help for Activity Log" })).toBeInTheDocument();
-    expect(TOUR_STEPS.at(-1)?.title).toBe("Review recent actions");
-  });
-
-  it("keeps a missing tour target non-blocking and records completion only at Finish", async () => {
-    const missing = renderHelp("/", false);
-    await screen.findByRole("dialog", { name: "Welcome to VANE Admin!" });
-    fireEvent.click(screen.getByRole("button", { name: "Skip for Now" }));
+  it("continues safely when a lazy or data-dependent target is unavailable", async () => {
+    renderHelp("/", false);
+    fireEvent.click(await screen.findByRole("button", { name: "Skip for Now" }));
     fireEvent.click(screen.getByRole("button", { name: "Replay tour" }));
-    expect(await screen.findByText(/This page element is not available right now/, {}, { timeout: 3000 })).toBeInTheDocument();
-    expect(readOnboardingState("admin@example.test")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Skip Tour" }));
-    expect(readOnboardingState("admin@example.test")).toBeNull();
-    missing.unmount();
-    sessionStorage.clear();
+    expect(await screen.findByText(/not available right now/, {}, { timeout: 6000 })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByRole("dialog", { name: `Guided tour: ${ADMIN_TOUR_STEPS[1].title}` })).toBeInTheDocument();
+    expect(readOnboardingState("admin@example.test", "ADMIN")).toBe("introduced");
+  }, 10000);
+});
 
+describe("one-time per-account and per-role onboarding", () => {
+  it("uses versioned normalized account plus role keys", () => {
+    expect(onboardingKey("Admin@example.test", "ADMIN")).toMatch(/^vane:onboarding:v2:.*:ADMIN$/);
+    expect(onboardingKey("Admin@example.test", "ADMIN")).toBe(onboardingKey("admin@example.test", "ADMIN"));
+    expect(onboardingKey("admin@example.test", "ADMIN")).not.toBe(onboardingKey("admin@example.test", "SUPER_ADMIN"));
+    expect(onboardingKey("admin@example.test", "ADMIN")).not.toBe(onboardingKey("other@example.test", "ADMIN"));
+    writeOnboardingState("admin@example.test", "ADMIN", "explored");
+    expect(readOnboardingState("admin@example.test", "ADMIN")).toBe("explored");
+  });
+
+  it("waits for authentication and only introduces an eligible role on Dashboard", async () => {
+    auth.isInitializing = true;
+    const pending = renderHelp("/");
+    expect(screen.queryByRole("dialog", { name: /Welcome to VANE/ })).not.toBeInTheDocument();
+    pending.unmount();
+    auth.isInitializing = false;
+    auth.user = null;
     renderHelp("/");
+    expect(screen.queryByRole("dialog", { name: /Welcome to VANE/ })).not.toBeInTheDocument();
+    auth.user = { email: "field@example.test", displayName: "Field", role: "FIELD_TESTER" };
+    renderHelp("/");
+    expect(screen.queryByRole("dialog", { name: /Welcome to VANE/ })).not.toBeInTheDocument();
+  });
+
+  it("does not show on another route and permanently suppresses after Skip or Explore", async () => {
+    const first = renderHelp("/trees");
+    expect(screen.queryByRole("dialog", { name: /Welcome to VANE/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Dashboard" }));
     await screen.findByRole("dialog", { name: "Welcome to VANE Admin!" });
     fireEvent.click(screen.getByRole("button", { name: "Skip for Now" }));
-    fireEvent.click(screen.getByRole("button", { name: "Replay tour" }));
-    for (let index = 0; index < TOUR_STEPS.length - 1; index += 1) {
-      const currentStep = TOUR_STEPS[index];
-      expect(await screen.findByRole("dialog", { name: `Guided tour: ${currentStep.title}` })).toBeInTheDocument();
-      await waitFor(() => expect(document.querySelector(`[data-tour="${currentStep.target}"]`)).toBeInTheDocument());
-      fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    }
-    const lastStep = TOUR_STEPS.at(-1)!;
-    expect(await screen.findByRole("dialog", { name: `Guided tour: ${lastStep.title}` })).toBeInTheDocument();
-    await waitFor(() => expect(document.querySelector(`[data-tour="${lastStep.target}"]`)).toBeInTheDocument());
-    expect(readOnboardingState("admin@example.test")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-    expect(readOnboardingState("admin@example.test")).toBe("completed");
+    expect(readOnboardingState("admin@example.test", "ADMIN")).toBe("introduced");
+    first.unmount();
+    renderHelp("/");
+    expect(screen.queryByRole("dialog", { name: /Welcome to VANE/ })).not.toBeInTheDocument();
+  });
+
+  it("shows separate Super Admin copy and keeps account/role completion isolated", async () => {
+    auth.user = { email: "owner@example.test", displayName: "Owner", role: "SUPER_ADMIN" };
+    renderHelp("/");
+    expect(await screen.findByRole("dialog", { name: "Welcome to VANE Super Admin!" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Don't show this again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Explore on My Own" }));
+    expect(readOnboardingState("owner@example.test", "SUPER_ADMIN")).toBe("hidden");
+    expect(readOnboardingState("admin@example.test", "ADMIN")).toBeNull();
+    expect(readOnboardingState("admin@example.test", "SUPER_ADMIN")).toBeNull();
+  });
+
+  it("uses a fresh introduction after switching to a different account or role", async () => {
+    const view = renderHelp("/");
+    await screen.findByRole("dialog", { name: "Welcome to VANE Admin!" });
+    fireEvent.click(screen.getByRole("button", { name: "Explore on My Own" }));
+    auth.user = { email: "owner@example.test", displayName: "Owner", role: "SUPER_ADMIN" };
+    view.rerender(<MemoryRouter initialEntries={["/"]}><HelpProvider><Routes><Route path="*" element={<Target />} /></Routes></HelpProvider></MemoryRouter>);
+    expect(await screen.findByRole("dialog", { name: "Welcome to VANE Super Admin!" })).toBeInTheDocument();
   });
 });

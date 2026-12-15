@@ -68,7 +68,7 @@ export function FieldNotesPanel({ treeId, canManage }: { treeId: string; canMana
   }, [entries]);
 
   return (
-    <Card>
+    <Card data-tour="field-notes">
       <CardHeader
         icon={ClipboardList}
         title="Field notes & maintenance"

@@ -107,7 +107,7 @@ export function ImagesPage() {
           </Button>
         }
       />
-      <Card>
+      <Card data-tour="images">
         <div className="px-4 pt-2">
           <Tabs<Tab>
             label="Image collections"

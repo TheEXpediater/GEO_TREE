@@ -8,22 +8,25 @@ import { Card, PageHeader } from "@/components/ui/Display";
 import { PAGE_GUIDES, getPageGuide } from "./helpContent";
 import { GuideSections } from "./HelpOverlays";
 import { useHelp } from "./HelpProvider";
+import { useAuth } from "@/auth/AuthContext";
 
 export function HelpCenterPage() {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const { startTour } = useHelp();
+  const { user } = useAuth();
   const location = useLocation();
-  const current = getPageGuide(location);
-  const selected = PAGE_GUIDES.find((guide) => guide.id === selectedId);
+  const current = getPageGuide(location, user?.role);
+  const availableGuides = PAGE_GUIDES.filter((guide) => !guide.superAdminOnly || user?.role === "SUPER_ADMIN");
+  const selected = availableGuides.find((guide) => guide.id === selectedId);
   const visible = useMemo(() => {
     const value = query.trim().toLocaleLowerCase();
-    if (!value) return PAGE_GUIDES;
-    return PAGE_GUIDES.filter((guide) => `${guide.title} ${guide.purpose} ${guide.actions} ${guide.keywords}`.toLocaleLowerCase().includes(value));
-  }, [query]);
+    if (!value) return availableGuides;
+    return availableGuides.filter((guide) => `${guide.title} ${guide.purpose} ${guide.actions} ${guide.keywords}`.toLocaleLowerCase().includes(value));
+  }, [query, user?.role]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-tour="help-center">
       <PageHeader eyebrow="Help and guidance" title="Help Center" description="Find a short guide for the part of VANE you are using." />
       <Card className="grid items-center gap-5 p-5 sm:grid-cols-[1fr_auto]">
         <div className="flex items-start gap-4"><img src="/help/illustrations/17-help-center.png" alt="" className="hidden h-20 w-24 shrink-0 object-contain sm:block" /><div><h2 className="text-lg font-semibold">Getting started</h2><p className="mt-1 max-w-3xl text-sm text-ink-muted">Use the introduction for a quick tour of the main workspace. Page guides explain the controls and reminders for one area at a time. Your onboarding preference stays in this browser for this account.</p><p className="mt-2 text-sm text-ink-muted">Current page: <span className="font-medium text-ink">{current.title}</span></p><Button className="mt-3" size="sm" onClick={() => setSelectedId(current.id)}>Open this page guide</Button></div></div>

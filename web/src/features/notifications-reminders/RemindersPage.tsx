@@ -58,7 +58,7 @@ export function RemindersPage({ canManage }: { canManage: boolean }) {
         title="Notifications & reminders"
         description="Follow-ups, pending assessments and incomplete tree records. Each reminder comes from a tree record, an assessment or a scheduled checklist item. Phones keep their copy offline."
       />
-      <Card>
+      <Card data-tour="reminders">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-4">
           <Segmented label="Reminder filter" value={filter} onChange={(next) => setFilter(next as Filter)}
             options={[{ id: "due", label: `Scheduled (${dueCount})` }, { id: "unscheduled", label: "Not scheduled" }, { id: "all", label: `All (${openCount})` }]} />
